@@ -1,0 +1,15 @@
+手部绘制与手腕配准
+
+运行 node tools/build-palms.cjs 可从工程内的姿势画重建 model/hands 中的六种替换掌形。
+
+两侧翻掌与招手使用已选定的旧版原绘。tools/build-palms.cjs 从 offer-study.png 的 (155,1228) 配准侧掌，分别输出 farTurn 和近侧镜像 nearTurn。farWave 来自 greeting-study.png 的 (139,539)。三者沿用原版 120 × 164 取样、贴图和腕口渐隐，全身和近景均使用这同一份原绘。
+
+两侧垂手来自 slender-hand-study.png 左列和中列。tools/relaxed-palms.cjs 分别配准两个视角的腕心和指列。腕心位于 (60,22)，普通贴图为 120 × 164，近景为三倍分辨率。
+
+提裙侧摊掌来自同一张姿势画的右列。tools/offered-palm.cjs 将水平伸出的手配准到掌骨轴，保留拇指根的浅阴影和指间留白。普通贴图为 140 × 196，近景为三倍分辨率，腕心位于 (67,62)。
+
+tools/check-arms.cjs 检查指定恢复的三张原画、替换时的腕骨配准、肘腕活动范围以及两种网格密度。
+
+slender-hand-study.png 使用内置 imagegen，以打招呼第 38 帧的手部近景为画风参考。生成提示如下。
+
+Draw a clean Japanese shoujo illustration hand pose model sheet of EXACTLY THREE separate floating hand and wrist studies side by side in a single wide row, on transparent background. Reference image is the approved painting STYLE only. Same character's light pink-ivory hands, fine delicate warm rose-pencil contours, long tapered fingers with gently convex curves, nearly imperceptible pale peach shading and just one very subtle planar palm shadow. Copy the economy of line of this waved hand. No accessories, no nail outlines, no knuckle creases or bumps, no individual finger segment detail, no sharp cel bands, no text, no frames. LEFT: right hand hanging relaxed, back of hand in three-quarter view, wrist pointing up, fingers falling down diagonally right; thumb gently apart on right, grouped and slightly overlapping long middle, index and ring fingers with little finger deepest. CENTER: other left hand hanging down, thumb on left, wrist pointing up, fingertips gently curving toward left like her side-turned profile; distinctly more side-on, loose, relaxed. RIGHT: left hand naturally offering palm up, wrist enters horizontally from left, four elegant well-separated curved tapering fingers loosely reach out right, thumb opens slightly above, gentle fingertip foreshortening. Maintain credible five-finger anatomy, and register visible wrist section for each. Consistent original tranquil delicate character drawing. All 3 fully visible.
