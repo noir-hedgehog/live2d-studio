@@ -435,7 +435,9 @@
       this.liveFace = window.PortraitLiveFace ? new window.PortraitLiveFace.LiveFace() : null;
       this.captureActive = false;
       this.idleEnabled = true;
+      this.idleAmplitude = .35;
       this.motion.setIdle?.(this.idleEnabled);
+      this.motion.setIdleAmplitude?.(this.idleAmplitude);
       this.renderer = gl ? new GLRenderer(gl,parts) : new CanvasRenderer(canvas.getContext('2d'),parts);
       this.rendererType = gl ? 'WebGL' : 'Canvas 2D';
       this.facePart = parts.find(p => p.id === 'head');
@@ -756,6 +758,12 @@
       this.updateTake('setIdle',this.idleEnabled);
       this.schedule();
     }
+    setIdleAmplitude(value) {
+      this.motion.setIdleAmplitude(value);
+      this.idleAmplitude=value;
+      this.updateTake('setIdleAmplitude',value);
+      this.schedule();
+    }
     setExpression(name,options={}) {
       if(!this.liveFace)throw new Error('Load live-face.js before creating the player');
       this.liveFace.setExpression(name,options);this.schedule();
@@ -855,6 +863,7 @@
       while(this.accumulated+1e-10>=tick) {
         this.motion.captureActive=!!(this.captureActive||this.faceTracker?.active||this.bodyTracker?.active);
         if(this.idleEnabled!==undefined)this.motion.idleEnabled=this.idleEnabled;
+        if(this.idleAmplitude!==undefined)this.motion.idleAmplitude=this.idleAmplitude;
         this.pose=this.motion.step(tick);
         this.accumulated-=tick;
         const take=this.take;
@@ -903,6 +912,7 @@
       this.accumulated=0;
       this.motion=new this.rig.Motion();
       this.motion.setIdle?.(this.idleEnabled);
+      this.motion.setIdleAmplitude?.(this.idleAmplitude);
       this.motion.captureActive=this.captureActive;
       this.liveFace?.clear();
       this.tracking=true;

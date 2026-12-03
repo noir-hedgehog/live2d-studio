@@ -14,6 +14,7 @@ api.setExpression('surprised', {
 });
 api.clearExpression();
 api.setIdle(true);
+api.setIdleAmplitude(0.6); // 0–1，独立控制随机待机幅度
 api.stopActions();
 console.log(api.capabilities(), api.state());
 ```
@@ -84,12 +85,13 @@ console.log(api.capabilities(), api.state());
 | `stopActions` | `{}` | 更新后的状态 |
 | `expression` | `{ name, weight?, duration?, parameters? }` | 更新后的状态 |
 | `clearExpression` | `{}` | 更新后的状态 |
+| `idleAmplitude` | `{ value: number }` | 设置 0–1 幅度，返回更新后的状态 |
 | `idle` | `{ enabled: boolean }` | 更新后的状态 |
 
 默认接受同源调用。跨源调用需要 `apiOrigin`，且消息必须来自宿主父窗口或打开该模型的窗口。这个发布提供网页消息接口，HTTP URL 用于加载页面与资源。
 
 ## 输入配合
 
-身体随机待机默认开启，播放时在小幅转体、沉肩和侧倾之间变化。摄像头捕捉启用时随机身体动作淡出，捕捉关闭后恢复。手动关节极值和正在执行的动作会减弱待机偏移。
+身体随机待机默认开启，幅度默认为 0.35，可用滑杆或 `setIdleAmplitude(0–1)` 调节并在浏览器中保存。1 对应腰部侧倾轴的完整 ±12° 范围；大幅动作过渡更慢，仍由原有足底与重心约束保持支撑。播放时在小幅转体、沉肩和侧倾之间变化。摄像头捕捉启用时随机身体动作淡出，捕捉关闭后恢复。手动关节极值和正在执行的动作会减弱待机偏移。
 
 表情叠加在动作与面捕之上。麦克风开启时优先驱动嘴部，静音时收口，关闭后平滑回到当前表情或面捕口型。当前口型根据音量和频谱估计开合、圆唇和展开程度，适用于实时说话。它没有进行语音转写或逐字音素识别，背景音乐也可能驱动嘴部。音视频采样在浏览器本机处理。

@@ -413,9 +413,14 @@ html:not(.upper-window) #camera-groups small { grid-column:2; }
 .performance-options label:first-child { margin-right:auto; }
 .performance-options input { accent-color:#627855; }
 .performance-options select { padding:3px 7px; border:1px solid #cdd4c4; border-radius:5px; background:var(--surface); font:inherit; color:inherit; }
-.microphone-controls { grid-row:7; margin-top:3px; }
+.microphone-controls { grid-row:8; margin-top:3px; }
 .microphone-controls button { border:1px solid #cdd4c4; border-radius:5px; background:var(--surface); padding:6px 9px; font:inherit; color:inherit; cursor:pointer; }
 .microphone-controls button:disabled { opacity:.5; }
 #microphone-gain { flex:1; min-width:55px; max-width:105px; accent-color:#627855; }
 #microphone-level { width:40px; height:8px; }
-#microphone-status { grid-column:1/-1; grid-row:8; margin:0; font-size:11px; color:#637259; }
+#microphone-status { grid-column:1/-1; grid-row:9; margin:0; font-size:11px; color:#637259; }
+
+.idle-amplitude-controls { grid-column:1/-1; grid-row:7; display:flex; flex-wrap:wrap; align-items:center; gap:8px; color:#46543f; font-size:12px; }
+#idle-amplitude { flex:1; min-width:80px; accent-color:#627855; }
+#idle-amplitude-value { min-width:34px; text-align:right; font-variant-numeric:tabular-nums; }
+#idle-amplitude-hint { width:100%; color:#637259; font-size:11px; }

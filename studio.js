@@ -540,10 +540,21 @@
   window.addEventListener("pageshow", event => {
     if(event.persisted&&engine)apiBinding=window.PortraitAPI.install(engine,{changed:reflectPerformance});
   });
+  let savedIdleAmplitude;
   function reflectPerformance() {
     byId("idle-motion").checked=engine.idleEnabled;
+    const amplitude=Math.round(engine.idleAmplitude*100);
+    byId("idle-amplitude").value=String(amplitude);
+    byId("idle-amplitude-value").value=amplitude+"%";
+    if(savedIdleAmplitude!==amplitude) {
+      savedIdleAmplitude=amplitude;
+      try { localStorage.setItem("live2d.idleAmplitude",String(engine.idleAmplitude)); } catch {}
+    }
     byId("expression-select").value=engine.liveFace?.expression?.name||"";
   }
+  byId("idle-amplitude").addEventListener("input",event=>{
+    engine?.setIdleAmplitude(Number(event.target.value)/100);if(engine)reflectPerformance();
+  });
   byId("idle-motion").addEventListener("change",event=>engine?.setIdle(event.target.checked));
   byId("expression-select").addEventListener("change",event=>{
     if(event.target.value)engine?.setExpression(event.target.value);
@@ -584,6 +595,10 @@
           if(engine)reflectPerformance();
         },
       });
+      try {
+        const saved=localStorage.getItem("live2d.idleAmplitude");
+        if(saved!==null&&Number.isFinite(Number(saved))&&Number(saved)>=0&&Number(saved)<=1)engine.setIdleAmplitude(Number(saved));
+      } catch {}
       window.PortraitSupportView.attach(engine);
       camera = new window.PortraitCameraSession(byId("camera-input"), engine, {
         onState: reflectCamera,
@@ -602,7 +617,7 @@
       },level=>{byId("microphone-level").value=level;});
       apiBinding=window.PortraitAPI.install(engine,{changed:reflectPerformance});
       if (upperWindow) new ResizeObserver(frameUpperWindow).observe(canvas);
-      const controls = [playback, tracking, strength, reset, cameraStart, byId("idle-motion"),byId("expression-select"),byId("microphone-start"), ...captureGroups, partSelect, partRange, ...axes.map(axis => axis.range),
+      const controls = [playback, tracking, strength, reset, cameraStart, byId("idle-amplitude"),byId("idle-motion"),byId("expression-select"),byId("microphone-start"), ...captureGroups, partSelect, partRange, ...axes.map(axis => axis.range),
         ...views, ...actions, ...postureButtons, ...supportButtons];
       for (const control of controls) control.disabled = false;
       byId("engine-state").dataset.state = "ready";

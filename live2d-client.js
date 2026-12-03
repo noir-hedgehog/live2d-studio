@@ -41,6 +41,7 @@
     stopActions(){return this.request('stopActions');}
     setExpression(name,options={}){return this.request('expression',{...options,name});}
     clearExpression(){return this.request('clearExpression');}
+    setIdleAmplitude(value){return this.request('idleAmplitude',{value});}
     setIdle(enabled){return this.request('idle',{enabled});}
     state(){return this.request('state');}
     destroy(){

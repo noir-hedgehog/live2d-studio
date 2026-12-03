@@ -65,6 +65,7 @@
       this.glance={x:0,y:0};
       this.nextGlance=.7;
       this.idleEnabled=false;
+      this.idleAmplitude=.35;
       this.captureActive=false;
       this.idleTarget={};
       this.nextIdle=1.2;
@@ -112,6 +113,11 @@
       this.player.trigger(name,this.time);
     }
     setIdle(value) { this.idleEnabled=Boolean(value); }
+    setIdleAmplitude(value) {
+      if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>1)
+        throw new RangeError('Idle amplitude must be between 0 and 1');
+      this.idleAmplitude=value;
+    }
     setPart(name,value,immediate=false) {
       if (!Object.hasOwn(this.local,name)) return;
       this.local[name]=clamp(value);
@@ -134,6 +140,7 @@
       if (name==='support' && Number(value)===0) {
         const strength=this.strength,source=new Motion(this.randomState);
         source.strength=source.channels.get('strength').position=strength;
+        source.idleEnabled=this.idleEnabled;source.idleAmplitude=this.idleAmplitude;source.captureActive=this.captureActive;
         Object.assign(this,source);
         return;
       }
@@ -172,17 +179,18 @@
       }
       const perf=this.player.at(t);
       if(t>=this.nextIdle) {
-        const lean=(this.random()-.5)*.32,turn=(this.random()-.5)*.44;
+        const lean=clamp((this.random()-.5)*2.4,-1,1),turn=(this.random()-.5)*1.1;
         this.idleTarget={waistRoll:lean,waistYaw:turn,chestYaw:-turn*.38,
-          waistPitch:(this.random()-.5)*.10,headYaw:-turn*.32,headRoll:-lean*.42,
-          clavicleFar:(this.random()-.5)*.20,clavicleNear:(this.random()-.5)*.20,
-          shoulderFar:(this.random()-.5)*.12};
+          waistPitch:(this.random()-.5)*.24,headYaw:-turn*.32,headRoll:-lean*.25,
+          clavicleFar:(this.random()-.5)*.60,clavicleNear:(this.random()-.5)*.60,
+          shoulderFar:(this.random()-.5)*.36};
         this.nextIdle=t+3.8+this.random()*4.6;
       }
+      const amplitude=clamp(follow('idle/amplitude',this.idleAmplitude,2.2,.98));
       const idleWeight=clamp(follow('idle/enabled',this.idleEnabled&&!this.captureActive?1:0,4.5))
-        *clamp(this.strength)*(1-perf.body);
+        *amplitude*(1-perf.body);
       for(const [key,target] of Object.entries(this.idleTarget)) {
-        const offset=follow('idle/'+key,target,2.2,.98);
+        const offset=follow('idle/'+key,target,1.8-.4*amplitude,.98);
         joints[key]=clamp(joints[key]+offset*idleWeight*(1-Math.abs(joints[key])),-1,1);
       }
       const track=k=>perf[k]||0;

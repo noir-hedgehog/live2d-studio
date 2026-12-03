@@ -422,12 +422,17 @@ html:not(.upper-window) #camera-groups small { grid-column:2; }
 .performance-options label:first-child { margin-right:auto; }
 .performance-options input { accent-color:#627855; }
 .performance-options select { padding:3px 7px; border:1px solid #cdd4c4; border-radius:5px; background:var(--surface); font:inherit; color:inherit; }
-.microphone-controls { grid-row:7; margin-top:3px; }
+.microphone-controls { grid-row:8; margin-top:3px; }
 .microphone-controls button { border:1px solid #cdd4c4; border-radius:5px; background:var(--surface); padding:6px 9px; font:inherit; color:inherit; cursor:pointer; }
 .microphone-controls button:disabled { opacity:.5; }
 #microphone-gain { flex:1; min-width:55px; max-width:105px; accent-color:#627855; }
 #microphone-level { width:40px; height:8px; }
-#microphone-status { grid-column:1/-1; grid-row:8; margin:0; font-size:11px; color:#637259; }
+#microphone-status { grid-column:1/-1; grid-row:9; margin:0; font-size:11px; color:#637259; }
+
+.idle-amplitude-controls { grid-column:1/-1; grid-row:7; display:flex; flex-wrap:wrap; align-items:center; gap:8px; color:#46543f; font-size:12px; }
+#idle-amplitude { flex:1; min-width:80px; accent-color:#627855; }
+#idle-amplitude-value { min-width:34px; text-align:right; font-variant-numeric:tabular-nums; }
+#idle-amplitude-hint { width:100%; color:#637259; font-size:11px; }
 
 </style>
 </head>
@@ -554,6 +559,12 @@ html:not(.upper-window) #camera-groups small { grid-column:2; }
             <option value="">自动</option><option value="neutral">自然</option><option value="smile">微笑</option>
             <option value="happy">开心</option><option value="surprised">惊讶</option><option value="sleepy">困倦</option><option value="wink">眨眼</option>
           </select>
+        </div>
+        <div class="idle-amplitude-controls">
+          <label for="idle-amplitude">待机动作幅度</label>
+          <input id="idle-amplitude" type="range" min="0" max="100" step="1" value="35" disabled aria-describedby="idle-amplitude-hint">
+          <output id="idle-amplitude-value" for="idle-amplitude">35%</output>
+          <span id="idle-amplitude-hint">0% 静止 · 100% 最大侧倾</span>
         </div>
         <div class="microphone-controls">
           <button id="microphone-start" type="button" disabled>开启麦克风口型</button>
@@ -3387,6 +3398,7 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       this.glance={x:0,y:0};
       this.nextGlance=.7;
       this.idleEnabled=false;
+      this.idleAmplitude=.35;
       this.captureActive=false;
       this.idleTarget={};
       this.nextIdle=1.2;
@@ -3434,6 +3446,11 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       this.player.trigger(name,this.time);
     }
     setIdle(value) { this.idleEnabled=Boolean(value); }
+    setIdleAmplitude(value) {
+      if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>1)
+        throw new RangeError('Idle amplitude must be between 0 and 1');
+      this.idleAmplitude=value;
+    }
     setPart(name,value,immediate=false) {
       if (!Object.hasOwn(this.local,name)) return;
       this.local[name]=clamp(value);
@@ -3456,6 +3473,7 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       if (name==='support' && Number(value)===0) {
         const strength=this.strength,source=new Motion(this.randomState);
         source.strength=source.channels.get('strength').position=strength;
+        source.idleEnabled=this.idleEnabled;source.idleAmplitude=this.idleAmplitude;source.captureActive=this.captureActive;
         Object.assign(this,source);
         return;
       }
@@ -3494,17 +3512,18 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       }
       const perf=this.player.at(t);
       if(t>=this.nextIdle) {
-        const lean=(this.random()-.5)*.32,turn=(this.random()-.5)*.44;
+        const lean=clamp((this.random()-.5)*2.4,-1,1),turn=(this.random()-.5)*1.1;
         this.idleTarget={waistRoll:lean,waistYaw:turn,chestYaw:-turn*.38,
-          waistPitch:(this.random()-.5)*.10,headYaw:-turn*.32,headRoll:-lean*.42,
-          clavicleFar:(this.random()-.5)*.20,clavicleNear:(this.random()-.5)*.20,
-          shoulderFar:(this.random()-.5)*.12};
+          waistPitch:(this.random()-.5)*.24,headYaw:-turn*.32,headRoll:-lean*.25,
+          clavicleFar:(this.random()-.5)*.60,clavicleNear:(this.random()-.5)*.60,
+          shoulderFar:(this.random()-.5)*.36};
         this.nextIdle=t+3.8+this.random()*4.6;
       }
+      const amplitude=clamp(follow('idle/amplitude',this.idleAmplitude,2.2,.98));
       const idleWeight=clamp(follow('idle/enabled',this.idleEnabled&&!this.captureActive?1:0,4.5))
-        *clamp(this.strength)*(1-perf.body);
+        *amplitude*(1-perf.body);
       for(const [key,target] of Object.entries(this.idleTarget)) {
-        const offset=follow('idle/'+key,target,2.2,.98);
+        const offset=follow('idle/'+key,target,1.8-.4*amplitude,.98);
         joints[key]=clamp(joints[key]+offset*idleWeight*(1-Math.abs(joints[key])),-1,1);
       }
       const track=k=>perf[k]||0;
@@ -5602,7 +5621,9 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       this.liveFace = window.PortraitLiveFace ? new window.PortraitLiveFace.LiveFace() : null;
       this.captureActive = false;
       this.idleEnabled = true;
+      this.idleAmplitude = .35;
       this.motion.setIdle?.(this.idleEnabled);
+      this.motion.setIdleAmplitude?.(this.idleAmplitude);
       this.renderer = gl ? new GLRenderer(gl,parts) : new CanvasRenderer(canvas.getContext('2d'),parts);
       this.rendererType = gl ? 'WebGL' : 'Canvas 2D';
       this.facePart = parts.find(p => p.id === 'head');
@@ -5923,6 +5944,12 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       this.updateTake('setIdle',this.idleEnabled);
       this.schedule();
     }
+    setIdleAmplitude(value) {
+      this.motion.setIdleAmplitude(value);
+      this.idleAmplitude=value;
+      this.updateTake('setIdleAmplitude',value);
+      this.schedule();
+    }
     setExpression(name,options={}) {
       if(!this.liveFace)throw new Error('Load live-face.js before creating the player');
       this.liveFace.setExpression(name,options);this.schedule();
@@ -6022,6 +6049,7 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       while(this.accumulated+1e-10>=tick) {
         this.motion.captureActive=!!(this.captureActive||this.faceTracker?.active||this.bodyTracker?.active);
         if(this.idleEnabled!==undefined)this.motion.idleEnabled=this.idleEnabled;
+        if(this.idleAmplitude!==undefined)this.motion.idleAmplitude=this.idleAmplitude;
         this.pose=this.motion.step(tick);
         this.accumulated-=tick;
         const take=this.take;
@@ -6070,6 +6098,7 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       this.accumulated=0;
       this.motion=new this.rig.Motion();
       this.motion.setIdle?.(this.idleEnabled);
+      this.motion.setIdleAmplitude?.(this.idleAmplitude);
       this.motion.captureActive=this.captureActive;
       this.liveFace?.clear();
       this.tracking=true;
@@ -6198,8 +6227,8 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
     }
     const capabilities=()=>({version:1,actions:Object.keys(engine.rig.clips),
       expressions:Object.keys(window.PortraitLiveFace.presets),expressionParameters:window.PortraitLiveFace.limits,
-      methods:['capabilities','state','action','expression','clearExpression','idle','stopActions']});
-    const state=()=>({ready:!engine.disposed,playing:engine.playing,view:engine.viewName,idle:engine.idleEnabled,
+      methods:['capabilities','state','action','expression','clearExpression','idle','idleAmplitude','stopActions']});
+    const state=()=>({ready:!engine.disposed,playing:engine.playing,view:engine.viewName,idle:engine.idleEnabled,idleAmplitude:engine.idleAmplitude,
       capture:engine.captureActive,expression:engine.liveFace.expression?.name??null,
       actions:[...engine.motion.player.active.keys()]});
     function execute(method,args={}) {
@@ -6215,6 +6244,7 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
         case 'expression':
           engine.setExpression(args.name,{weight:args.weight,duration:args.duration,parameters:args.parameters});break;
         case 'clearExpression': engine.clearExpression();break;
+        case 'idleAmplitude': engine.setIdleAmplitude(args.value);break;
         case 'idle':
           if(typeof args.enabled!=='boolean')throw new TypeError('enabled must be boolean');
           engine.setIdle(args.enabled);break;
@@ -6228,7 +6258,8 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       stopActions:()=>execute('stopActions'),
       setExpression:(name,options={})=>execute('expression',{...options,name}),
       clearExpression:()=>execute('clearExpression'),
-      setIdle:enabled=>execute('idle',{enabled})});
+      setIdle:enabled=>execute('idle',{enabled}),
+      setIdleAmplitude:value=>execute('idleAmplitude',{value})});
     const receive=event=>{
       const request=event.data;
       if(!allowed.has(event.origin)||!event.source||
@@ -7405,10 +7436,21 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
   window.addEventListener("pageshow", event => {
     if(event.persisted&&engine)apiBinding=window.PortraitAPI.install(engine,{changed:reflectPerformance});
   });
+  let savedIdleAmplitude;
   function reflectPerformance() {
     byId("idle-motion").checked=engine.idleEnabled;
+    const amplitude=Math.round(engine.idleAmplitude*100);
+    byId("idle-amplitude").value=String(amplitude);
+    byId("idle-amplitude-value").value=amplitude+"%";
+    if(savedIdleAmplitude!==amplitude) {
+      savedIdleAmplitude=amplitude;
+      try { localStorage.setItem("live2d.idleAmplitude",String(engine.idleAmplitude)); } catch {}
+    }
     byId("expression-select").value=engine.liveFace?.expression?.name||"";
   }
+  byId("idle-amplitude").addEventListener("input",event=>{
+    engine?.setIdleAmplitude(Number(event.target.value)/100);if(engine)reflectPerformance();
+  });
   byId("idle-motion").addEventListener("change",event=>engine?.setIdle(event.target.checked));
   byId("expression-select").addEventListener("change",event=>{
     if(event.target.value)engine?.setExpression(event.target.value);
@@ -7449,6 +7491,10 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
           if(engine)reflectPerformance();
         },
       });
+      try {
+        const saved=localStorage.getItem("live2d.idleAmplitude");
+        if(saved!==null&&Number.isFinite(Number(saved))&&Number(saved)>=0&&Number(saved)<=1)engine.setIdleAmplitude(Number(saved));
+      } catch {}
       window.PortraitSupportView.attach(engine);
       camera = new window.PortraitCameraSession(byId("camera-input"), engine, {
         onState: reflectCamera,
@@ -7467,7 +7513,7 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       },level=>{byId("microphone-level").value=level;});
       apiBinding=window.PortraitAPI.install(engine,{changed:reflectPerformance});
       if (upperWindow) new ResizeObserver(frameUpperWindow).observe(canvas);
-      const controls = [playback, tracking, strength, reset, cameraStart, byId("idle-motion"),byId("expression-select"),byId("microphone-start"), ...captureGroups, partSelect, partRange, ...axes.map(axis => axis.range),
+      const controls = [playback, tracking, strength, reset, cameraStart, byId("idle-amplitude"),byId("idle-motion"),byId("expression-select"),byId("microphone-start"), ...captureGroups, partSelect, partRange, ...axes.map(axis => axis.range),
         ...views, ...actions, ...postureButtons, ...supportButtons];
       for (const control of controls) control.disabled = false;
       byId("engine-state").dataset.state = "ready";

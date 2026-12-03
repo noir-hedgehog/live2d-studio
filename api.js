@@ -8,8 +8,8 @@
     }
     const capabilities=()=>({version:1,actions:Object.keys(engine.rig.clips),
       expressions:Object.keys(window.PortraitLiveFace.presets),expressionParameters:window.PortraitLiveFace.limits,
-      methods:['capabilities','state','action','expression','clearExpression','idle','stopActions']});
-    const state=()=>({ready:!engine.disposed,playing:engine.playing,view:engine.viewName,idle:engine.idleEnabled,
+      methods:['capabilities','state','action','expression','clearExpression','idle','idleAmplitude','stopActions']});
+    const state=()=>({ready:!engine.disposed,playing:engine.playing,view:engine.viewName,idle:engine.idleEnabled,idleAmplitude:engine.idleAmplitude,
       capture:engine.captureActive,expression:engine.liveFace.expression?.name??null,
       actions:[...engine.motion.player.active.keys()]});
     function execute(method,args={}) {
@@ -25,6 +25,7 @@
         case 'expression':
           engine.setExpression(args.name,{weight:args.weight,duration:args.duration,parameters:args.parameters});break;
         case 'clearExpression': engine.clearExpression();break;
+        case 'idleAmplitude': engine.setIdleAmplitude(args.value);break;
         case 'idle':
           if(typeof args.enabled!=='boolean')throw new TypeError('enabled must be boolean');
           engine.setIdle(args.enabled);break;
@@ -38,7 +39,8 @@
       stopActions:()=>execute('stopActions'),
       setExpression:(name,options={})=>execute('expression',{...options,name}),
       clearExpression:()=>execute('clearExpression'),
-      setIdle:enabled=>execute('idle',{enabled})});
+      setIdle:enabled=>execute('idle',{enabled}),
+      setIdleAmplitude:value=>execute('idleAmplitude',{value})});
     const receive=event=>{
       const request=event.data;
       if(!allowed.has(event.origin)||!event.source||

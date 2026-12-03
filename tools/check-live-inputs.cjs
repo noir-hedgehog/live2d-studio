@@ -12,6 +12,18 @@ const active=[];
 for(let i=0;i<1500;i++)active.push(motion.step(1/120));
 assert(Math.max(...active.map(p=>Math.abs(p.joints.waistYaw)))>.025);
 assert(active.every(p=>{const b=p.spine.balance;return b.comX>=b.supportRange[0]&&b.comX<=b.supportRange[1];}));
+// The amplitude setting is independent from overall strength and reaches the manual roll endpoints.
+for(const amount of [0,.35,1])for(const sign of [-1,1]) {
+  const idle=new PortraitRig.Motion(42);idle.setIdle(true);idle.setIdleAmplitude(amount);idle.strength=.1;
+  idle.nextIdle=Infinity;idle.idleTarget={waistRoll:sign};
+  let pose;for(let i=0;i<960;i++) {
+    pose=idle.step(1/120);
+    const b=pose.spine.balance;assert(b.comX>=b.supportRange[0]-.001&&b.comX<=b.supportRange[1]+.001);
+  }
+  assert(Math.abs(pose.joints.waistRoll-sign*amount)<.002, JSON.stringify({amount,sign,roll:pose.joints.waistRoll}));
+  idle.setPosture('support',0);assert.equal(idle.idleAmplitude,amount);
+  assert.throws(()=>idle.setIdleAmplitude(NaN));assert.throws(()=>idle.setIdleAmplitude(1.1));
+}
 const cloned=motion.clone();
 for(let i=0;i<1500;i++)assert.equal(motion.step(1/120).joints.waistYaw,cloned.step(1/120).joints.waistYaw);
 motion.captureActive=true;
