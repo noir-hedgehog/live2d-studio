@@ -198,7 +198,7 @@
   // The tongue rises towards its middle and recedes behind the mouth corners.
   const roof=[105,61,69], cavityFloor=[150,88,94];
   const tongueLight=[213,148,145], tongueShadow=[184,111,119], enamel=[241,215,205];
-  function mouth(ctx,model,smile,open) {
+  function mouth(ctx,model,smile,open,round=0,spread=0) {
     if (Math.max(smile,open)<.001) return;
     const {width,height,source,surface}=model;
     const bytes=surface.data;
@@ -207,8 +207,8 @@
     const jaw=mix(open,smooth(0,1,open),.32);
     const center=restX+.24*grin-.13*jaw;
     // Rounding the lips for a vowel narrows the mouth. A smile gently widens it.
-    const halfWidth=halfRest+2.0*grin-3.0*jaw+1.3*jaw*grin;
-    const gap=jaw*(15.5-.8*grin);
+    const halfWidth=halfRest+2.0*grin-3.0*jaw+1.3*jaw*grin+4*spread*jaw-4.6*round*jaw;
+    const gap=jaw*(15.5-.8*grin+2*round-2*spread);
     for (let col=0; col<width; col++) {
       const x=model.x+col;
       const u=(x-center)/halfWidth, absU=Math.abs(u);
@@ -276,6 +276,6 @@
     const smile=clamp(p.smile || 0);
     renderEye(ctx,material.left,clamp(p.leftClosed??(1-(1-wink)*(1-blink))),gx,gy,smile);
     renderEye(ctx,material.right,clamp(p.rightClosed??blink),gx,gy,smile);
-    mouth(ctx,material.mouth,smile,clamp(p.mouthOpen || 0));
+    mouth(ctx,material.mouth,smile,clamp(p.mouthOpen || 0),clamp(p.mouthRound||0),clamp(p.mouthWidth||0,-1,1));
   };
 })();

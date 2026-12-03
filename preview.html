@@ -414,6 +414,21 @@ html:not(.upper-window) #camera-groups small { grid-column:2; }
   .upper-window .stage-heading { left:17px; top:21px; }
 }
 
+.performance-options, .microphone-controls {
+  grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:12px; color:#46543f;
+}
+.performance-options { grid-row:6; padding-top:9px; border-top:1px solid #d9decf; margin-top:5px; }
+.performance-options label { display:inline-flex; align-items:center; gap:5px; }
+.performance-options label:first-child { margin-right:auto; }
+.performance-options input { accent-color:#627855; }
+.performance-options select { padding:3px 7px; border:1px solid #cdd4c4; border-radius:5px; background:var(--surface); font:inherit; color:inherit; }
+.microphone-controls { grid-row:7; margin-top:3px; }
+.microphone-controls button { border:1px solid #cdd4c4; border-radius:5px; background:var(--surface); padding:6px 9px; font:inherit; color:inherit; cursor:pointer; }
+.microphone-controls button:disabled { opacity:.5; }
+#microphone-gain { flex:1; min-width:55px; max-width:105px; accent-color:#627855; }
+#microphone-level { width:40px; height:8px; }
+#microphone-status { grid-column:1/-1; grid-row:8; margin:0; font-size:11px; color:#637259; }
+
 </style>
 </head>
 <body>
@@ -532,6 +547,22 @@ html:not(.upper-window) #camera-groups small { grid-column:2; }
         </div>
         <label id="camera-device-row" hidden>摄像头<select id="camera-device"></select></label>
         <video id="camera-input" class="visually-hidden" muted playsinline aria-hidden="true" tabindex="-1"></video>
+        <div class="performance-options">
+          <label><input id="idle-motion" type="checkbox" checked disabled>随机身体待机</label>
+          <label for="expression-select">表情</label>
+          <select id="expression-select" disabled>
+            <option value="">自动</option><option value="neutral">自然</option><option value="smile">微笑</option>
+            <option value="happy">开心</option><option value="surprised">惊讶</option><option value="sleepy">困倦</option><option value="wink">眨眼</option>
+          </select>
+        </div>
+        <div class="microphone-controls">
+          <button id="microphone-start" type="button" disabled>开启麦克风口型</button>
+          <button id="microphone-stop" type="button" hidden>关闭麦克风</button>
+          <label for="microphone-gain">灵敏度</label>
+          <input id="microphone-gain" type="range" min="0.5" max="3" step="0.1" value="1" aria-label="麦克风灵敏度">
+          <meter id="microphone-level" min="0" max="1" value="0" aria-label="麦克风音量"></meter>
+        </div>
+        <p id="microphone-status" role="status">麦克风已关闭。</p>
       </section>
       <div class="mode-tabs" role="tablist" aria-label="控制方式">
         <button id="tab-postures" type="button" role="tab" aria-selected="true" aria-controls="panel-postures">姿势</button>
@@ -1174,7 +1205,7 @@ window.CHARACTER_MODEL = {"width":736,"height":1863,"parts":[{"id":"legNear","sr
   // The tongue rises towards its middle and recedes behind the mouth corners.
   const roof=[105,61,69], cavityFloor=[150,88,94];
   const tongueLight=[213,148,145], tongueShadow=[184,111,119], enamel=[241,215,205];
-  function mouth(ctx,model,smile,open) {
+  function mouth(ctx,model,smile,open,round=0,spread=0) {
     if (Math.max(smile,open)<.001) return;
     const {width,height,source,surface}=model;
     const bytes=surface.data;
@@ -1183,8 +1214,8 @@ window.CHARACTER_MODEL = {"width":736,"height":1863,"parts":[{"id":"legNear","sr
     const jaw=mix(open,smooth(0,1,open),.32);
     const center=restX+.24*grin-.13*jaw;
     // Rounding the lips for a vowel narrows the mouth. A smile gently widens it.
-    const halfWidth=halfRest+2.0*grin-3.0*jaw+1.3*jaw*grin;
-    const gap=jaw*(15.5-.8*grin);
+    const halfWidth=halfRest+2.0*grin-3.0*jaw+1.3*jaw*grin+4*spread*jaw-4.6*round*jaw;
+    const gap=jaw*(15.5-.8*grin+2*round-2*spread);
     for (let col=0; col<width; col++) {
       const x=model.x+col;
       const u=(x-center)/halfWidth, absU=Math.abs(u);
@@ -1252,7 +1283,7 @@ window.CHARACTER_MODEL = {"width":736,"height":1863,"parts":[{"id":"legNear","sr
     const smile=clamp(p.smile || 0);
     renderEye(ctx,material.left,clamp(p.leftClosed??(1-(1-wink)*(1-blink))),gx,gy,smile);
     renderEye(ctx,material.right,clamp(p.rightClosed??blink),gx,gy,smile);
-    mouth(ctx,material.mouth,smile,clamp(p.mouthOpen || 0));
+    mouth(ctx,material.mouth,smile,clamp(p.mouthOpen || 0),clamp(p.mouthRound||0),clamp(p.mouthWidth||0,-1,1));
   };
 })();
 
@@ -3355,6 +3386,10 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       this.nextBlink=2.1+this.random()*1.1;
       this.glance={x:0,y:0};
       this.nextGlance=.7;
+      this.idleEnabled=false;
+      this.captureActive=false;
+      this.idleTarget={};
+      this.nextIdle=1.2;
     }
     random() {
       this.randomState=(Math.imul(1664525,this.randomState)+1013904223)>>>0;
@@ -3366,7 +3401,7 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       return Object.assign(Object.create(Motion.prototype),this,{
         look:{...this.look},channels:springs,local:{...this.local},joints:{...this.joints},
         handles:{...this.handles},posture:{...this.posture},player:this.player.clone(),previous:{...this.previous},
-        glance:{...this.glance},pendant:this.pendant && {...this.pendant}
+        glance:{...this.glance},idleTarget:{...this.idleTarget},pendant:this.pendant && {...this.pendant}
       });
     }
     swingPendant(pose,dt) {
@@ -3398,6 +3433,7 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
     trigger(name) {
       this.player.trigger(name,this.time);
     }
+    setIdle(value) { this.idleEnabled=Boolean(value); }
     setPart(name,value,immediate=false) {
       if (!Object.hasOwn(this.local,name)) return;
       this.local[name]=clamp(value);
@@ -3457,6 +3493,20 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
         posture[key]=clamp(follow('posture/'+key,target,signed?5.7:key==='release'?6.4:8.2,.94),signed?-1:0,1);
       }
       const perf=this.player.at(t);
+      if(t>=this.nextIdle) {
+        const lean=(this.random()-.5)*.32,turn=(this.random()-.5)*.44;
+        this.idleTarget={waistRoll:lean,waistYaw:turn,chestYaw:-turn*.38,
+          waistPitch:(this.random()-.5)*.10,headYaw:-turn*.32,headRoll:-lean*.42,
+          clavicleFar:(this.random()-.5)*.20,clavicleNear:(this.random()-.5)*.20,
+          shoulderFar:(this.random()-.5)*.12};
+        this.nextIdle=t+3.8+this.random()*4.6;
+      }
+      const idleWeight=clamp(follow('idle/enabled',this.idleEnabled&&!this.captureActive?1:0,4.5))
+        *clamp(this.strength)*(1-perf.body);
+      for(const [key,target] of Object.entries(this.idleTarget)) {
+        const offset=follow('idle/'+key,target,2.2,.98);
+        joints[key]=clamp(joints[key]+offset*idleWeight*(1-Math.abs(joints[key])),-1,1);
+      }
       const track=k=>perf[k]||0;
       const spineAxes=['headYaw','headPitch','headRoll','waistYaw','waistPitch','waistRoll','chestYaw'];
       for(const key of spineAxes) joints[key]=clamp(joints[key]*(1-(perf.axisWeights[key]||0))+track(key),-1,1);
@@ -5046,6 +5096,75 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
 
 </script>
 <script>
+(() => {
+  'use strict';
+  const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+  const presets={
+    neutral:{smile:0,mouthOpen:0,leftClosed:0,rightClosed:0},
+    smile:{smile:.65},
+    happy:{smile:.92,mouthOpen:.23},
+    surprised:{smile:0,mouthOpen:.68,mouthRound:.85},
+    sleepy:{smile:.08,leftClosed:.65,rightClosed:.65},
+    wink:{smile:.36,leftClosed:1,rightClosed:0}
+  };
+  const limits={smile:[0,1],mouthOpen:[0,1],mouthRound:[0,1],mouthWidth:[-1,1],
+    leftClosed:[0,1],rightClosed:[0,1],gazeX:[-1,1],gazeY:[-1,1]};
+  function finite(value,lo,hi,label) {
+    if(typeof value!=='number'||!Number.isFinite(value)||value<lo||value>hi)
+      throw new RangeError(label+' must be between '+lo+' and '+hi);
+    return value;
+  }
+  class LiveFace {
+    constructor() { this.channels=new Map();this.last=null;this.expression=null;this.speech=null;this.audioWeight=0; }
+    setExpression(name,options={}) {
+      const {weight=1,duration=0,parameters={}}=options;
+      if(!Object.hasOwn(presets,name))throw new RangeError('Unknown expression: '+name);
+      finite(weight,0,1,'weight');finite(duration,0,3600,'duration');
+      if(!parameters||typeof parameters!=='object'||Array.isArray(parameters))throw new TypeError('parameters must be an object');
+      const values={...presets[name]};
+      for(const [key,value] of Object.entries(parameters)) {
+        if(!Object.hasOwn(limits,key))throw new RangeError('Unknown expression parameter: '+key);
+        values[key]=finite(value,...limits[key],key);
+      }
+      this.expression={name,values,weight,until:duration?performance.now()+duration*1000:Infinity};
+      for(const key of Object.keys(values))if(!this.channels.has(key))this.channels.set(key,{value:values[key],weight:0});
+    }
+    clear() { this.expression=null; }
+    setSpeech(value) {
+      if(value===null){this.speech=null;return;}
+      const open=finite(value.open,0,1,'open'),round=finite(value.round??0,0,1,'round');
+      const width=finite(value.width??0,-1,1,'width');
+      this.speech={open,round,width,time:performance.now()};
+    }
+    get active() { return !!this.expression||!!this.speech||this.audioWeight>.001||this.channels.size>0; }
+    apply(face,now=performance.now()) {
+      const dt=this.last===null?1/60:clamp((now-this.last)/1000,0,.12);
+      this.last=now;
+      const blend=1-Math.exp(-dt/ .11),result={...face};
+      if(this.expression&&now>=this.expression.until)this.expression=null;
+      for(const [key,channel] of this.channels) {
+        const target=this.expression?.values[key];
+        const weight=target===undefined?0:this.expression.weight;
+        channel.weight+=(weight-channel.weight)*blend;
+        if(target!==undefined)channel.value+=(target-channel.value)*blend;
+        const base=key==='leftClosed'?(face.leftClosed??(1-(1-face.wink)*(1-face.blink))):
+          key==='rightClosed'?(face.rightClosed??face.blink):(face[key]??0);
+        result[key]=base+(channel.value-base)*channel.weight;
+        if(!weight&&channel.weight<.001)this.channels.delete(key);
+      }
+      if(this.speech&&now-this.speech.time>250)this.speech=null;
+      this.audioWeight+=((this.speech?1:0)-this.audioWeight)*(1-Math.exp(-dt/.07));
+      for(const [key,input] of [['mouthOpen','open'],['mouthRound','round'],['mouthWidth','width']]) {
+        result[key]=(result[key]??0)*(1-this.audioWeight)+(this.speech?.[input]??0)*this.audioWeight;
+      }
+      return result;
+    }
+  }
+  window.PortraitLiveFace={LiveFace,presets,limits};
+})();
+
+</script>
+<script>
 // A small textured-mesh player. Positions are in the rig's bind-pose coordinate system.
 (() => {
   'use strict';
@@ -5480,6 +5599,10 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       this.rig = rig;
       this.parts = parts;
       this.motion = new rig.Motion();
+      this.liveFace = window.PortraitLiveFace ? new window.PortraitLiveFace.LiveFace() : null;
+      this.captureActive = false;
+      this.idleEnabled = true;
+      this.motion.setIdle?.(this.idleEnabled);
       this.renderer = gl ? new GLRenderer(gl,parts) : new CanvasRenderer(canvas.getContext('2d'),parts);
       this.rendererType = gl ? 'WebGL' : 'Canvas 2D';
       this.facePart = parts.find(p => p.id === 'head');
@@ -5731,7 +5854,7 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
     }
     schedule() {
       if (this.frameId!==null || this.lost || this.disposed || document.hidden) return;
-      if (!this.playing && this.displayZoom===this.zoom && !this.cameraMoving && !this.faceTracker?.active && !this.bodyTracker?.active) return;
+      if (!this.playing && this.displayZoom===this.zoom && !this.cameraMoving && !this.faceTracker?.active && !this.bodyTracker?.active && !this.liveFace?.active) return;
       this.frameId=requestAnimationFrame(now => {
         this.frameId=null;
         const dt=this.last===null ? 0 : Math.min((now-this.last)/1000,.12);
@@ -5790,8 +5913,24 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
     getBodyTrackingStatus(){return this.bodyTracker?.status()??{torso:false,arms:false,near:false,far:false};}
     calibrateBody(){return this.bodyTracker?.calibrate()??false;}
     stopBodyTracking(){this.bodyTracker?.stop();this.schedule();}
+    setCaptureActive(value) {
+      this.captureActive=Boolean(value);
+      this.motion.captureActive=this.captureActive;
+    }
+    setIdle(value) {
+      this.idleEnabled=Boolean(value);
+      this.motion.setIdle(this.idleEnabled);
+      this.updateTake('setIdle',this.idleEnabled);
+      this.schedule();
+    }
+    setExpression(name,options={}) {
+      if(!this.liveFace)throw new Error('Load live-face.js before creating the player');
+      this.liveFace.setExpression(name,options);this.schedule();
+    }
+    clearExpression() { this.liveFace?.clear();this.schedule(); }
+    setSpeech(value) { this.liveFace?.setSpeech(value);this.schedule(); }
     applyFaceTracking(now=performance.now()) {
-      if(!this.faceTracker&&!this.bodyTracker)return;
+      if(!this.faceTracker&&!this.bodyTracker&&!this.liveFace)return;
       // Keep capture out of motion checkpoints, including when the timeline
       // is paused and the same source frame is painted for each camera sample.
       const base=this.pose===this.trackedPose?this.untrackedPose:this.pose;
@@ -5799,7 +5938,8 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       const captured=this.rig.withBodyTracking?.(base,body)??base;
       const face=this.faceTracker?.sample(now);
       this.untrackedPose=base;
-      const live=this.rig.withFaceTracking?.(captured,face)??captured;
+      let live=this.rig.withFaceTracking?.(captured,face)??captured;
+      if(this.liveFace)live={...live,face:this.liveFace.apply(live.face,now)};
       if(body?.farUpper){
         const dt=this.bodySwing?(now-this.bodySwing.time)/1000:0;
         if(!this.bodySwing||dt>.35)this.bodySwing={pendant:null};
@@ -5856,6 +5996,10 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       this.render();
     }
     setZoom(value) { this.zoom=clamp(Number(value),1,3.5); this.schedule(); }
+    stopActions() {
+      for(const entry of this.motion.player.active.values())entry.fade=this.motion.time;
+      this.motion.player.repeats.clear();this.take=null;this.setPlaying(true);
+    }
     trigger(action) {
       if(!this.rig.clips?.[action] || typeof this.motion.clone!=='function') {
         this.motion.trigger?.(action);
@@ -5876,6 +6020,8 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       const tick=1/120;
       this.accumulated+=dt;
       while(this.accumulated+1e-10>=tick) {
+        this.motion.captureActive=!!(this.captureActive||this.faceTracker?.active||this.bodyTracker?.active);
+        if(this.idleEnabled!==undefined)this.motion.idleEnabled=this.idleEnabled;
         this.pose=this.motion.step(tick);
         this.accumulated-=tick;
         const take=this.take;
@@ -5923,6 +6069,9 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       this.take=null;
       this.accumulated=0;
       this.motion=new this.rig.Motion();
+      this.motion.setIdle?.(this.idleEnabled);
+      this.motion.captureActive=this.captureActive;
+      this.liveFace?.clear();
       this.tracking=true;
       this.displayZoom=this.zoom=1;
       this.viewName='full';
@@ -5941,6 +6090,162 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
     }
   }
   window.PortraitEngine=PortraitEngine;
+})();
+
+</script>
+<script>
+(() => {
+  'use strict';
+  const clamp=x=>Math.max(0,Math.min(1,x));
+  // A local spectral estimate. These bands describe broad lip shapes, not a transcript.
+  function measure(samples,spectrum,sampleRate,fftSize,gain=1) {
+    let mean=0,power=0;
+    for(const x of samples)mean+=x;
+    mean/=samples.length;
+    for(const x of samples)power+=(x-mean)**2;
+    const rms=Math.sqrt(power/samples.length);
+    const open=clamp((rms*gain-.009)/.10);
+    function band(low,high) {
+      let total=0,count=0;
+      for(let i=Math.ceil(low*fftSize/sampleRate);i<Math.min(spectrum.length,high*fftSize/sampleRate);i++) {
+        total+=10**(spectrum[i]/10);count++;
+      }
+      return total/Math.max(1,count);
+    }
+    const low=band(250,850),middle=band(850,1800),high=band(1800,3500),sum=low+middle+high+1e-12;
+    return {open:Math.sqrt(open)*.9,round:clamp((low/sum-.40)*1.8),
+      width:clamp((high/sum-.16)*2),level:clamp(rms*gain*5)};
+  }
+  class Microphone {
+    constructor(engine,onState=()=>{},onLevel=()=>{}) {
+      this.engine=engine;this.onState=onState;this.onLevel=onLevel;this.gain=1;this.run=null;
+    }
+    setGain(value) {
+      if(!Number.isFinite(value)||value<.5||value>3)throw new RangeError('Microphone gain must be 0.5–3');
+      this.gain=value;
+    }
+    stop(message='麦克风已关闭。') {
+      const run=this.run;this.run=null;
+      if(run) {
+        cancelAnimationFrame(run.frame);
+        for(const track of run.stream?.getTracks()||[])track.stop();
+        run.source?.disconnect();run.analyser?.disconnect();
+        void run.context.close().catch(()=>{});
+      }
+      this.engine.setSpeech(null);this.onLevel(0);this.onState('idle',message);
+    }
+    async start() {
+      this.stop();
+      const Context=window.AudioContext||window.webkitAudioContext;
+      if(!navigator.mediaDevices?.getUserMedia||!Context) {
+        this.onState('error','请使用支持麦克风的浏览器，并通过 HTTPS 或 localhost 打开。');return;
+      }
+      let run;
+      try {
+        const context=new Context();
+        run={context,stream:null,frame:null,value:{open:0,round:0,width:0},time:null};this.run=run;
+        this.onState('requesting','请允许使用麦克风。');
+        // Resume during the click's user activation, including on mobile Safari.
+        const resumed=context.resume();
+        const acquired=navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+        // Consume both outcomes even if permission is denied or cancellation wins.
+        const results=await Promise.allSettled([resumed,acquired]);
+        const stream=results[1].status==='fulfilled'?results[1].value:null;
+        if(this.run!==run){stream?.getTracks().forEach(t=>t.stop());return;}
+        run.stream=stream;
+        const failure=results.find(r=>r.status==='rejected');
+        if(failure)throw failure.reason;
+        const analyser=context.createAnalyser();analyser.fftSize=1024;analyser.smoothingTimeConstant=.35;
+        run.analyser=analyser;run.source=context.createMediaStreamSource(stream);run.source.connect(analyser);
+        const track=stream.getAudioTracks()[0];
+        if(!track||track.readyState==='ended')throw new Error('Ended microphone');
+        track.addEventListener('ended',()=>{if(this.run===run)this.stop('麦克风已断开。');},{once:true});
+        this.onState('listening','正在跟随声音 · 本机处理');
+        const samples=new Float32Array(analyser.fftSize),spectrum=new Float32Array(analyser.frequencyBinCount);
+        const tick=now=>{
+          if(this.run!==run)return;
+          analyser.getFloatTimeDomainData(samples);analyser.getFloatFrequencyData(spectrum);
+          const target=measure(samples,spectrum,context.sampleRate,analyser.fftSize,this.gain);
+          const dt=run.time===null?1/60:Math.min(.12,(now-run.time)/1000);run.time=now;
+          for(const key of ['open','round','width']) {
+            const seconds=key==='open'?(target.open > run.value.open ? .025 : .07):.075;
+            run.value[key]+=(target[key]-run.value[key])*(1-Math.exp(-dt/seconds));
+          }
+          this.engine.setSpeech(run.value);this.onLevel(target.level);
+          run.frame=requestAnimationFrame(tick);
+        };
+        run.frame=requestAnimationFrame(tick);
+      }catch(error){
+        if(run&&this.run!==run)return;
+        this.stop();
+        this.onState('error',error.name==='NotAllowedError'?'麦克风权限被拒绝，请在浏览器中允许后重试。':
+          error.name==='NotFoundError'?'没有找到麦克风。':'麦克风无法启动，请检查设备后重试。');
+      }
+    }
+  }
+  window.PortraitMicrophone={Microphone,measure};
+})();
+
+</script>
+<script>
+(() => {
+  'use strict';
+  const protocol='virtualink.live2d.v1';
+  function install(engine,{changed=()=>{}}={}) {
+    const allowed=new Set([location.origin].filter(x=>x!=='null'));
+    for(const value of new URLSearchParams(location.search).getAll('apiOrigin')) {
+      try { const url=new URL(value);if(['https:','http:'].includes(url.protocol)&&url.origin===value)allowed.add(value); } catch {}
+    }
+    const capabilities=()=>({version:1,actions:Object.keys(engine.rig.clips),
+      expressions:Object.keys(window.PortraitLiveFace.presets),expressionParameters:window.PortraitLiveFace.limits,
+      methods:['capabilities','state','action','expression','clearExpression','idle','stopActions']});
+    const state=()=>({ready:!engine.disposed,playing:engine.playing,view:engine.viewName,idle:engine.idleEnabled,
+      capture:engine.captureActive,expression:engine.liveFace.expression?.name??null,
+      actions:[...engine.motion.player.active.keys()]});
+    function execute(method,args={}) {
+      if(engine.disposed)throw new Error('Player was destroyed');
+      if(!args||typeof args!=='object'||Array.isArray(args))throw new TypeError('args must be an object');
+      switch(method) {
+        case 'capabilities': return capabilities();
+        case 'state': return state();
+        case 'action':
+          if(typeof args.name!=='string'||!Object.hasOwn(engine.rig.clips,args.name))throw new RangeError('Unknown action');
+          engine.trigger(args.name);engine.setPlaying(true);break;
+        case 'stopActions': engine.stopActions();break;
+        case 'expression':
+          engine.setExpression(args.name,{weight:args.weight,duration:args.duration,parameters:args.parameters});break;
+        case 'clearExpression': engine.clearExpression();break;
+        case 'idle':
+          if(typeof args.enabled!=='boolean')throw new TypeError('enabled must be boolean');
+          engine.setIdle(args.enabled);break;
+        default: throw new RangeError('Unknown method');
+      }
+      changed();
+      return state();
+    }
+    const publicApi=Object.freeze({version:1,capabilities,state,execute,
+      playAction:name=>execute('action',{name}),
+      stopActions:()=>execute('stopActions'),
+      setExpression:(name,options={})=>execute('expression',{...options,name}),
+      clearExpression:()=>execute('clearExpression'),
+      setIdle:enabled=>execute('idle',{enabled})});
+    const receive=event=>{
+      const request=event.data;
+      if(!allowed.has(event.origin)||!event.source||
+        !(event.source===window.parent||event.source===window.opener||event.source===window))return;
+      if(!request||request.protocol!==protocol||request.type!=='request'||typeof request.id!=='string'||request.id.length>128)return;
+      let response;
+      try { response={ok:true,result:execute(request.method,request.args)}; }
+      catch(error){response={ok:false,error:{code:error.name,message:error.message}};}
+      event.source.postMessage({protocol,type:'response',id:request.id,...response},event.origin);
+    };
+    window.addEventListener('message',receive);
+    window.Live2D=publicApi;
+    window.dispatchEvent(new CustomEvent('live2d-ready',{detail:publicApi}));
+    const dispose=()=>{window.removeEventListener('message',receive);if(window.Live2D===publicApi)delete window.Live2D;};
+    return {api:publicApi,dispose};
+  }
+  window.PortraitAPI={install,protocol};
 })();
 
 </script>
@@ -6368,6 +6673,7 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
     }
 
     closeRun() {
+      this.engine.setCaptureActive?.(false);
       const run = this.run;
       if (!run) return;
       this.run = null;
@@ -6425,6 +6731,7 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
         videoFrames: typeof this.video.requestVideoFrameCallback === "function", ready: false,
         seen: {face: -Infinity, torso: -Infinity, arms: -Infinity}, calibrated: {}, lastFrame: -1, feedbackUntil: 0};
       this.run = run;
+      this.engine.setCaptureActive?.(true);
       const signal = run.controller.signal;
       this.setState("requesting", "请在浏览器提示中允许使用摄像头。");
       this.publishGroups();
@@ -6576,6 +6883,7 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
   const upperWindow = new URLSearchParams(location.search).get("window") === "upper";
   const cameraPanel = byId("camera-panel");
   let camera;
+  let microphone, apiBinding;
   if (upperWindow) {
     document.documentElement.classList.add("upper-window");
     document.title = "白裙少女 · 半身预览";
@@ -7093,7 +7401,22 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
   cameraStop.addEventListener("click", () => { camera?.stop(); cameraStart.focus(); });
   cameraCalibrate.addEventListener("click", () => camera?.calibrate());
   cameraDevice.addEventListener("change", () => camera?.start(cameraDevice.value));
-  window.addEventListener("pagehide", () => camera?.stop());
+  window.addEventListener("pagehide", () => { camera?.stop();microphone?.stop();apiBinding?.dispose(); });
+  window.addEventListener("pageshow", event => {
+    if(event.persisted&&engine)apiBinding=window.PortraitAPI.install(engine,{changed:reflectPerformance});
+  });
+  function reflectPerformance() {
+    byId("idle-motion").checked=engine.idleEnabled;
+    byId("expression-select").value=engine.liveFace?.expression?.name||"";
+  }
+  byId("idle-motion").addEventListener("change",event=>engine?.setIdle(event.target.checked));
+  byId("expression-select").addEventListener("change",event=>{
+    if(event.target.value)engine?.setExpression(event.target.value);
+    else engine?.clearExpression();
+  });
+  byId("microphone-start").addEventListener("click",()=>microphone?.start());
+  byId("microphone-stop").addEventListener("click",()=>microphone?.stop());
+  byId("microphone-gain").addEventListener("input",event=>microphone?.setGain(Number(event.target.value)));
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && camera?.run) camera.stop("页面已转到后台，摄像头已关闭。");
   });
@@ -7123,6 +7446,7 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
         onFrame: (frame) => {
           if (engine) window.PortraitSupportView.draw(engine);
           if (engine && typeof frame.playing === "boolean") { reflectPlayback(frame.playing); reflectTake(frame.take); }
+          if(engine)reflectPerformance();
         },
       });
       window.PortraitSupportView.attach(engine);
@@ -7135,8 +7459,15 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
         },
       });
       setDefaults();
+      microphone=new window.PortraitMicrophone.Microphone(engine,(state,message)=>{
+        const running=state==="requesting"||state==="listening";
+        byId("microphone-start").hidden=running;byId("microphone-stop").hidden=!running;
+        byId("microphone-stop").textContent=state==="requesting"?"取消启动":"关闭麦克风";
+        byId("microphone-status").textContent=message;
+      },level=>{byId("microphone-level").value=level;});
+      apiBinding=window.PortraitAPI.install(engine,{changed:reflectPerformance});
       if (upperWindow) new ResizeObserver(frameUpperWindow).observe(canvas);
-      const controls = [playback, tracking, strength, reset, cameraStart, ...captureGroups, partSelect, partRange, ...axes.map(axis => axis.range),
+      const controls = [playback, tracking, strength, reset, cameraStart, byId("idle-motion"),byId("expression-select"),byId("microphone-start"), ...captureGroups, partSelect, partRange, ...axes.map(axis => axis.range),
         ...views, ...actions, ...postureButtons, ...supportButtons];
       for (const control of controls) control.disabled = false;
       byId("engine-state").dataset.state = "ready";

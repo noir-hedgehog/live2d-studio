@@ -18,6 +18,7 @@
   const upperWindow = new URLSearchParams(location.search).get("window") === "upper";
   const cameraPanel = byId("camera-panel");
   let camera;
+  let microphone, apiBinding;
   if (upperWindow) {
     document.documentElement.classList.add("upper-window");
     document.title = "白裙少女 · 半身预览";
@@ -535,7 +536,22 @@
   cameraStop.addEventListener("click", () => { camera?.stop(); cameraStart.focus(); });
   cameraCalibrate.addEventListener("click", () => camera?.calibrate());
   cameraDevice.addEventListener("change", () => camera?.start(cameraDevice.value));
-  window.addEventListener("pagehide", () => camera?.stop());
+  window.addEventListener("pagehide", () => { camera?.stop();microphone?.stop();apiBinding?.dispose(); });
+  window.addEventListener("pageshow", event => {
+    if(event.persisted&&engine)apiBinding=window.PortraitAPI.install(engine,{changed:reflectPerformance});
+  });
+  function reflectPerformance() {
+    byId("idle-motion").checked=engine.idleEnabled;
+    byId("expression-select").value=engine.liveFace?.expression?.name||"";
+  }
+  byId("idle-motion").addEventListener("change",event=>engine?.setIdle(event.target.checked));
+  byId("expression-select").addEventListener("change",event=>{
+    if(event.target.value)engine?.setExpression(event.target.value);
+    else engine?.clearExpression();
+  });
+  byId("microphone-start").addEventListener("click",()=>microphone?.start());
+  byId("microphone-stop").addEventListener("click",()=>microphone?.stop());
+  byId("microphone-gain").addEventListener("input",event=>microphone?.setGain(Number(event.target.value)));
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && camera?.run) camera.stop("页面已转到后台，摄像头已关闭。");
   });
@@ -565,6 +581,7 @@
         onFrame: (frame) => {
           if (engine) window.PortraitSupportView.draw(engine);
           if (engine && typeof frame.playing === "boolean") { reflectPlayback(frame.playing); reflectTake(frame.take); }
+          if(engine)reflectPerformance();
         },
       });
       window.PortraitSupportView.attach(engine);
@@ -577,8 +594,15 @@
         },
       });
       setDefaults();
+      microphone=new window.PortraitMicrophone.Microphone(engine,(state,message)=>{
+        const running=state==="requesting"||state==="listening";
+        byId("microphone-start").hidden=running;byId("microphone-stop").hidden=!running;
+        byId("microphone-stop").textContent=state==="requesting"?"取消启动":"关闭麦克风";
+        byId("microphone-status").textContent=message;
+      },level=>{byId("microphone-level").value=level;});
+      apiBinding=window.PortraitAPI.install(engine,{changed:reflectPerformance});
       if (upperWindow) new ResizeObserver(frameUpperWindow).observe(canvas);
-      const controls = [playback, tracking, strength, reset, cameraStart, ...captureGroups, partSelect, partRange, ...axes.map(axis => axis.range),
+      const controls = [playback, tracking, strength, reset, cameraStart, byId("idle-motion"),byId("expression-select"),byId("microphone-start"), ...captureGroups, partSelect, partRange, ...axes.map(axis => axis.range),
         ...views, ...actions, ...postureButtons, ...supportButtons];
       for (const control of controls) control.disabled = false;
       byId("engine-state").dataset.state = "ready";

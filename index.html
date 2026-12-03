@@ -6,26 +6,29 @@
   <meta name="theme-color" content="#f8f7f4">
   <title>白裙少女 · 绘动模型工作台</title>
   <script>if(new URLSearchParams(location.search).get("window")==="upper")document.documentElement.classList.add("upper-window");</script>
-  <link rel="stylesheet" href="studio.css?v=7b288b66b5d7">
-  <script defer src="model/character.js?v=7b288b66b5d7"></script>
-  <script defer src="face/face.js?v=7b288b66b5d7"></script>
-  <script defer src="face/head-keys.js?v=7b288b66b5d7"></script>
-  <script defer src="cloth.js?v=7b288b66b5d7"></script>
-  <script defer src="spine.js?v=7b288b66b5d7"></script>
-  <script defer src="arms.js?v=7b288b66b5d7"></script>
-  <script defer src="posture.js?v=7b288b66b5d7"></script>
-  <script defer src="actions.js?v=7b288b66b5d7"></script>
-  <script defer src="rig.js?v=7b288b66b5d7"></script>
-  <script defer src="garment.js?v=7b288b66b5d7"></script>
-  <script defer src="leg-light.js?v=7b288b66b5d7"></script>
-  <script defer src="face/tracking.js?v=7b288b66b5d7"></script>
-  <script defer src="body/tracking.js?v=7b288b66b5d7"></script>
-  <script defer src="engine.js?v=7b288b66b5d7"></script>
-  <script defer src="support-view.js?v=7b288b66b5d7"></script>
-  <script defer src="face/detector.js?v=7b288b66b5d7"></script>
-  <script defer src="face/pose-detector.js?v=7b288b66b5d7"></script>
-  <script defer src="camera-session.js?v=7b288b66b5d7"></script>
-  <script defer src="studio.js?v=7b288b66b5d7"></script>
+  <link rel="stylesheet" href="studio.css?v=23eb90693643">
+  <script defer src="model/character.js?v=23eb90693643"></script>
+  <script defer src="face/face.js?v=23eb90693643"></script>
+  <script defer src="face/head-keys.js?v=23eb90693643"></script>
+  <script defer src="cloth.js?v=23eb90693643"></script>
+  <script defer src="spine.js?v=23eb90693643"></script>
+  <script defer src="arms.js?v=23eb90693643"></script>
+  <script defer src="posture.js?v=23eb90693643"></script>
+  <script defer src="actions.js?v=23eb90693643"></script>
+  <script defer src="rig.js?v=23eb90693643"></script>
+  <script defer src="garment.js?v=23eb90693643"></script>
+  <script defer src="leg-light.js?v=23eb90693643"></script>
+  <script defer src="face/tracking.js?v=23eb90693643"></script>
+  <script defer src="body/tracking.js?v=23eb90693643"></script>
+  <script defer src="live-face.js?v=23eb90693643"></script>
+  <script defer src="engine.js?v=23eb90693643"></script>
+  <script defer src="microphone.js?v=23eb90693643"></script>
+  <script defer src="api.js?v=23eb90693643"></script>
+  <script defer src="support-view.js?v=23eb90693643"></script>
+  <script defer src="face/detector.js?v=23eb90693643"></script>
+  <script defer src="face/pose-detector.js?v=23eb90693643"></script>
+  <script defer src="camera-session.js?v=23eb90693643"></script>
+  <script defer src="studio.js?v=23eb90693643"></script>
 </head>
 <body>
   <svg aria-hidden="true" class="icon-bank" xmlns="http://www.w3.org/2000/svg">
@@ -143,6 +146,22 @@
         </div>
         <label id="camera-device-row" hidden>摄像头<select id="camera-device"></select></label>
         <video id="camera-input" class="visually-hidden" muted playsinline aria-hidden="true" tabindex="-1"></video>
+        <div class="performance-options">
+          <label><input id="idle-motion" type="checkbox" checked disabled>随机身体待机</label>
+          <label for="expression-select">表情</label>
+          <select id="expression-select" disabled>
+            <option value="">自动</option><option value="neutral">自然</option><option value="smile">微笑</option>
+            <option value="happy">开心</option><option value="surprised">惊讶</option><option value="sleepy">困倦</option><option value="wink">眨眼</option>
+          </select>
+        </div>
+        <div class="microphone-controls">
+          <button id="microphone-start" type="button" disabled>开启麦克风口型</button>
+          <button id="microphone-stop" type="button" hidden>关闭麦克风</button>
+          <label for="microphone-gain">灵敏度</label>
+          <input id="microphone-gain" type="range" min="0.5" max="3" step="0.1" value="1" aria-label="麦克风灵敏度">
+          <meter id="microphone-level" min="0" max="1" value="0" aria-label="麦克风音量"></meter>
+        </div>
+        <p id="microphone-status" role="status">麦克风已关闭。</p>
       </section>
       <div class="mode-tabs" role="tablist" aria-label="控制方式">
         <button id="tab-postures" type="button" role="tab" aria-selected="true" aria-controls="panel-postures">姿势</button>
@@ -174,14 +193,14 @@
         <details class="support-study" id="support-study">
           <summary>球形关节人偶参考</summary>
           <figure>
-            <div class="study-crop"><img loading="lazy" src="artwork/support-contact-study.png?v=7b288b66b5d7" width="1774" height="887" alt="正面人偶的髋球、膝球、踝球和双脚着地位置"></div>
+            <div class="study-crop"><img loading="lazy" src="artwork/support-contact-study.png?v=23eb90693643" width="1774" height="887" alt="正面人偶的髋球、膝球、踝球和双脚着地位置"></div>
             <figcaption id="study-caption">从左到右依次为左腿承重、右脚点地、右腿承重、左脚点地。</figcaption>
           </figure>
           <button id="show-alignment" type="button" aria-haspopup="dialog">查看肩、髋与腿轴标线对照</button>
         </details>
         <dialog id="alignment-dialog" aria-label="人偶与两侧承重的骨架标线对照">
           <form method="dialog"><button type="submit">关闭对照</button></form>
-          <img loading="lazy" src="artwork/stance-alignment.png?v=7b288b66b5d7" alt="参考人偶与两侧承重的角色实帧，对比肩线、骨盆倾角和髋膝踝连线">
+          <img loading="lazy" src="artwork/stance-alignment.png?v=23eb90693643" alt="参考人偶与两侧承重的角色实帧，对比肩线、骨盆倾角和髋膝踝连线">
         </dialog>
       </section>
       <section id="panel-actions" class="tool-pane" role="tabpanel" aria-labelledby="tab-actions" hidden>

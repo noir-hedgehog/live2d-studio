@@ -432,6 +432,10 @@
       this.rig = rig;
       this.parts = parts;
       this.motion = new rig.Motion();
+      this.liveFace = window.PortraitLiveFace ? new window.PortraitLiveFace.LiveFace() : null;
+      this.captureActive = false;
+      this.idleEnabled = true;
+      this.motion.setIdle?.(this.idleEnabled);
       this.renderer = gl ? new GLRenderer(gl,parts) : new CanvasRenderer(canvas.getContext('2d'),parts);
       this.rendererType = gl ? 'WebGL' : 'Canvas 2D';
       this.facePart = parts.find(p => p.id === 'head');
@@ -683,7 +687,7 @@
     }
     schedule() {
       if (this.frameId!==null || this.lost || this.disposed || document.hidden) return;
-      if (!this.playing && this.displayZoom===this.zoom && !this.cameraMoving && !this.faceTracker?.active && !this.bodyTracker?.active) return;
+      if (!this.playing && this.displayZoom===this.zoom && !this.cameraMoving && !this.faceTracker?.active && !this.bodyTracker?.active && !this.liveFace?.active) return;
       this.frameId=requestAnimationFrame(now => {
         this.frameId=null;
         const dt=this.last===null ? 0 : Math.min((now-this.last)/1000,.12);
@@ -742,8 +746,24 @@
     getBodyTrackingStatus(){return this.bodyTracker?.status()??{torso:false,arms:false,near:false,far:false};}
     calibrateBody(){return this.bodyTracker?.calibrate()??false;}
     stopBodyTracking(){this.bodyTracker?.stop();this.schedule();}
+    setCaptureActive(value) {
+      this.captureActive=Boolean(value);
+      this.motion.captureActive=this.captureActive;
+    }
+    setIdle(value) {
+      this.idleEnabled=Boolean(value);
+      this.motion.setIdle(this.idleEnabled);
+      this.updateTake('setIdle',this.idleEnabled);
+      this.schedule();
+    }
+    setExpression(name,options={}) {
+      if(!this.liveFace)throw new Error('Load live-face.js before creating the player');
+      this.liveFace.setExpression(name,options);this.schedule();
+    }
+    clearExpression() { this.liveFace?.clear();this.schedule(); }
+    setSpeech(value) { this.liveFace?.setSpeech(value);this.schedule(); }
     applyFaceTracking(now=performance.now()) {
-      if(!this.faceTracker&&!this.bodyTracker)return;
+      if(!this.faceTracker&&!this.bodyTracker&&!this.liveFace)return;
       // Keep capture out of motion checkpoints, including when the timeline
       // is paused and the same source frame is painted for each camera sample.
       const base=this.pose===this.trackedPose?this.untrackedPose:this.pose;
@@ -751,7 +771,8 @@
       const captured=this.rig.withBodyTracking?.(base,body)??base;
       const face=this.faceTracker?.sample(now);
       this.untrackedPose=base;
-      const live=this.rig.withFaceTracking?.(captured,face)??captured;
+      let live=this.rig.withFaceTracking?.(captured,face)??captured;
+      if(this.liveFace)live={...live,face:this.liveFace.apply(live.face,now)};
       if(body?.farUpper){
         const dt=this.bodySwing?(now-this.bodySwing.time)/1000:0;
         if(!this.bodySwing||dt>.35)this.bodySwing={pendant:null};
@@ -808,6 +829,10 @@
       this.render();
     }
     setZoom(value) { this.zoom=clamp(Number(value),1,3.5); this.schedule(); }
+    stopActions() {
+      for(const entry of this.motion.player.active.values())entry.fade=this.motion.time;
+      this.motion.player.repeats.clear();this.take=null;this.setPlaying(true);
+    }
     trigger(action) {
       if(!this.rig.clips?.[action] || typeof this.motion.clone!=='function') {
         this.motion.trigger?.(action);
@@ -828,6 +853,8 @@
       const tick=1/120;
       this.accumulated+=dt;
       while(this.accumulated+1e-10>=tick) {
+        this.motion.captureActive=!!(this.captureActive||this.faceTracker?.active||this.bodyTracker?.active);
+        if(this.idleEnabled!==undefined)this.motion.idleEnabled=this.idleEnabled;
         this.pose=this.motion.step(tick);
         this.accumulated-=tick;
         const take=this.take;
@@ -875,6 +902,9 @@
       this.take=null;
       this.accumulated=0;
       this.motion=new this.rig.Motion();
+      this.motion.setIdle?.(this.idleEnabled);
+      this.motion.captureActive=this.captureActive;
+      this.liveFace?.clear();
       this.tracking=true;
       this.displayZoom=this.zoom=1;
       this.viewName='full';

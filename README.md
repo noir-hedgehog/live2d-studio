@@ -14,6 +14,14 @@
 
 如有多台摄像头，可在授权后切换设备。视频由本机的 MediaPipe Face Landmarker 和 Pose Landmarker Lite 处理，无需麦克风。双击 `preview.html` 可使用内嵌的模型和运行库，捕捉需要支持摄像头和 WebGL 的浏览器。第三方资源的版本与许可证见 [NOTICE](vendor/mediapipe/NOTICE.md)。
 
+## 随机待机、麦克风与应用接口
+
+半身窗口和工作台的捕捉面板均提供 **随机身体待机** 开关。默认开启，小幅随机转体、侧倾和沉肩随时间平滑变化；启动摄像头捕捉时淡出，停止捕捉后恢复。暂停播放时身体待机也暂停。
+
+点击 **开启麦克风口型** 并允许麦克风权限，角色会按声音的音量与频谱实时调整张口、圆唇和展唇。灵敏度滑杆可以适配不同设备；静音时收口。麦克风可以独立运行，也可以和摄像头同时使用，此时嘴部优先跟随声音。点 **关闭麦克风** 或关闭窗口会释放设备，声音仅在浏览器本机分析。此功能是声学口型估计，背景音乐也可能带动嘴部。
+
+**表情** 下拉框可手动选择微笑、惊讶、困倦和单眼眨眼，选择 **自动** 回到动作或捕捉表情。其他应用可以通过 `window.Live2D` 或跨源 iframe / 弹窗客户端播放动作、设置表情与持续时间、控制待机并查询状态。完整协议、参数范围及接入示例见 [应用接口文档](docs/API.md)，客户端文件为 [live2d-client.js](live2d-client.js)。
+
 ## 拖动骨架
 
 选择一侧支撑腿，点击预览下方的 **编辑骨架**。画面暂停在当前帧，六个圆环分别位于胸骨、骨盆中心、两只手腕和两只脚踝。拖动圆环可改变姿势，也可在下方选中该点，用水平 X、垂直 Y 滑杆按原画像素微调。X 向右、Y 向下。
@@ -94,6 +102,8 @@ player.setPlaying(true);           // 从该帧继续
 | `garment.js`、`cloth.js`、`leg-light.js` | 独立袖筒材质、裙褶重配准、前后腿明暗与裁剪投影 |
 | `face/face.js`、`face/head-keys.js`、`model/head-keys/` | 原画及四个方向的头部关键造型与表情 |
 | `camera-session.js`、`face/tracking.js`、`body/tracking.js` | 摄像头启停、面部与上半身跟随、校准与离开画面后的过渡 |
+| `live-face.js`、`microphone.js` | 表情混合、麦克风生命周期和声学口型估计 |
+| `api.js`、`live2d-client.js` | 动作 / 表情接口、来源校验和跨应用客户端 |
 | `engine.js` | 网格绘制、局部透明度、镜头跟随和点击检测 |
 | `index.html`、`studio.js`、`studio.css`、`support-view.js` | 预览控制台与支撑骨架视图 |
 
@@ -113,6 +123,7 @@ node tools/check-head-keys.cjs
 node tools/check-face-tracking.cjs
 node tools/check-body-tracking.cjs
 node tools/check-camera-session.cjs
+node tools/check-live-inputs.cjs
 node tools/check-keyframes.cjs
 node tools/check-arms.cjs
 node tools/check-balance.cjs

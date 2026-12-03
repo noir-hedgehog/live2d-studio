@@ -404,3 +404,18 @@ html:not(.upper-window) #camera-groups small { grid-column:2; }
   .upper-window #camera-status { grid-column:1/-1; }
   .upper-window .stage-heading { left:17px; top:21px; }
 }
+
+.performance-options, .microphone-controls {
+  grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:12px; color:#46543f;
+}
+.performance-options { grid-row:6; padding-top:9px; border-top:1px solid #d9decf; margin-top:5px; }
+.performance-options label { display:inline-flex; align-items:center; gap:5px; }
+.performance-options label:first-child { margin-right:auto; }
+.performance-options input { accent-color:#627855; }
+.performance-options select { padding:3px 7px; border:1px solid #cdd4c4; border-radius:5px; background:var(--surface); font:inherit; color:inherit; }
+.microphone-controls { grid-row:7; margin-top:3px; }
+.microphone-controls button { border:1px solid #cdd4c4; border-radius:5px; background:var(--surface); padding:6px 9px; font:inherit; color:inherit; cursor:pointer; }
+.microphone-controls button:disabled { opacity:.5; }
+#microphone-gain { flex:1; min-width:55px; max-width:105px; accent-color:#627855; }
+#microphone-level { width:40px; height:8px; }
+#microphone-status { grid-column:1/-1; grid-row:8; margin:0; font-size:11px; color:#637259; }

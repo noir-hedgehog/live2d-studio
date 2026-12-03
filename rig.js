@@ -64,6 +64,10 @@
       this.nextBlink=2.1+this.random()*1.1;
       this.glance={x:0,y:0};
       this.nextGlance=.7;
+      this.idleEnabled=false;
+      this.captureActive=false;
+      this.idleTarget={};
+      this.nextIdle=1.2;
     }
     random() {
       this.randomState=(Math.imul(1664525,this.randomState)+1013904223)>>>0;
@@ -75,7 +79,7 @@
       return Object.assign(Object.create(Motion.prototype),this,{
         look:{...this.look},channels:springs,local:{...this.local},joints:{...this.joints},
         handles:{...this.handles},posture:{...this.posture},player:this.player.clone(),previous:{...this.previous},
-        glance:{...this.glance},pendant:this.pendant && {...this.pendant}
+        glance:{...this.glance},idleTarget:{...this.idleTarget},pendant:this.pendant && {...this.pendant}
       });
     }
     swingPendant(pose,dt) {
@@ -107,6 +111,7 @@
     trigger(name) {
       this.player.trigger(name,this.time);
     }
+    setIdle(value) { this.idleEnabled=Boolean(value); }
     setPart(name,value,immediate=false) {
       if (!Object.hasOwn(this.local,name)) return;
       this.local[name]=clamp(value);
@@ -166,6 +171,20 @@
         posture[key]=clamp(follow('posture/'+key,target,signed?5.7:key==='release'?6.4:8.2,.94),signed?-1:0,1);
       }
       const perf=this.player.at(t);
+      if(t>=this.nextIdle) {
+        const lean=(this.random()-.5)*.32,turn=(this.random()-.5)*.44;
+        this.idleTarget={waistRoll:lean,waistYaw:turn,chestYaw:-turn*.38,
+          waistPitch:(this.random()-.5)*.10,headYaw:-turn*.32,headRoll:-lean*.42,
+          clavicleFar:(this.random()-.5)*.20,clavicleNear:(this.random()-.5)*.20,
+          shoulderFar:(this.random()-.5)*.12};
+        this.nextIdle=t+3.8+this.random()*4.6;
+      }
+      const idleWeight=clamp(follow('idle/enabled',this.idleEnabled&&!this.captureActive?1:0,4.5))
+        *clamp(this.strength)*(1-perf.body);
+      for(const [key,target] of Object.entries(this.idleTarget)) {
+        const offset=follow('idle/'+key,target,2.2,.98);
+        joints[key]=clamp(joints[key]+offset*idleWeight*(1-Math.abs(joints[key])),-1,1);
+      }
       const track=k=>perf[k]||0;
       const spineAxes=['headYaw','headPitch','headRoll','waistYaw','waistPitch','waistRoll','chestYaw'];
       for(const key of spineAxes) joints[key]=clamp(joints[key]*(1-(perf.axisWeights[key]||0))+track(key),-1,1);

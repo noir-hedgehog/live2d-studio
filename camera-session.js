@@ -113,6 +113,7 @@
     }
 
     closeRun() {
+      this.engine.setCaptureActive?.(false);
       const run = this.run;
       if (!run) return;
       this.run = null;
@@ -170,6 +171,7 @@
         videoFrames: typeof this.video.requestVideoFrameCallback === "function", ready: false,
         seen: {face: -Infinity, torso: -Infinity, arms: -Infinity}, calibrated: {}, lastFrame: -1, feedbackUntil: 0};
       this.run = run;
+      this.engine.setCaptureActive?.(true);
       const signal = run.controller.signal;
       this.setState("requesting", "请在浏览器提示中允许使用摄像头。");
       this.publishGroups();
