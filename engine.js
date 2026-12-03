@@ -57,7 +57,7 @@
     const uv = new Float32Array(rest.length);
     // The moving lip can cover texels that were transparent in the original
     // sleeve. Keep its UV domain available throughout the in-between drawings.
-    const changingLip=Boolean(description.bindSrc) || description.id==='sleeveFar'||description.id==='sleeveFarInner';
+    const changingLip=Boolean(description.bindSrc||description.liftSrc) || description.id==='sleeveFar'||description.id==='sleeveFarInner';
     const triangles = [];
     let upperCount=0;
     for (let j = 0; j <= rows; j++) {
@@ -241,16 +241,24 @@
         gl.bufferData(target, data, usage);
         return id;
       };
+      const anisotropic=gl.getExtension('EXT_texture_filter_anisotropic')||gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
+      const samples=anisotropic?Math.min(8,gl.getParameter(anisotropic.MAX_TEXTURE_MAX_ANISOTROPY_EXT)):1;
       this.resources = parts.map(part => {
         const texture = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, this.mipmaps ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+        // A tightly folded elbow compresses along the crease while its outline
+        // stays full size. Isotropic mipmaps bleed ink out into the air there.
+        const skin=part.parentArt?.id||part.id;
+        const joint=part.shoulderSkin||part.liftSrc||skin==='armNear'||skin==='armFar';
+        const mipmaps=this.mipmaps&&(!joint||Boolean(anisotropic));
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mipmaps ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+        if(joint&&anisotropic)gl.texParameterf(gl.TEXTURE_2D,anisotropic.TEXTURE_MAX_ANISOTROPY_EXT,samples);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,part.detailImage||part.surface);
-        if (this.mipmaps) gl.generateMipmap(gl.TEXTURE_2D);
-        return { texture, position: buffer(gl.ARRAY_BUFFER,part.positions,gl.DYNAMIC_DRAW),
+        if (mipmaps) gl.generateMipmap(gl.TEXTURE_2D);
+        return { texture, mipmaps, position: buffer(gl.ARRAY_BUFFER,part.positions,gl.DYNAMIC_DRAW),
           uv: buffer(gl.ARRAY_BUFFER,part.uv,gl.STATIC_DRAW),
           indices: buffer(gl.ELEMENT_ARRAY_BUFFER,part.indices,gl.STATIC_DRAW) };
       });
@@ -269,7 +277,7 @@
         gl.bindTexture(gl.TEXTURE_2D,r.texture);
         if (part.dirty) {
           gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,part.surface);
-          if (this.mipmaps) gl.generateMipmap(gl.TEXTURE_2D);
+          if (r.mipmaps) gl.generateMipmap(gl.TEXTURE_2D);
           part.dirty = false;
         }
         gl.bindBuffer(gl.ARRAY_BUFFER,r.position);
@@ -395,21 +403,23 @@
       const images=await Promise.all(layers.map(p=>{
         const sources=keys?.sources[p.id];
         return Promise.all([bitmap(p.src),bitmap(p.releaseSrc),bitmap(sources?.left),bitmap(sources?.right),
-          bitmap(sources?.up),bitmap(sources?.down),bitmap(p.toeSrc),bitmap(p.offerSrc),bitmap(p.bindSrc),bitmap(p.detailSrc)]);
+          bitmap(sources?.up),bitmap(sources?.down),bitmap(p.toeSrc),bitmap(p.offerSrc),bitmap(p.bindSrc),bitmap(p.detailSrc),
+          bitmap(p.elbowUpSrc),bitmap(p.elbowDownSrc),bitmap(p.liftSrc)]);
       }));
       const attributes = {alpha:true,antialias:true,premultipliedAlpha:true};
       const gl = canvas.getContext('webgl2',attributes) || canvas.getContext('webgl',attributes);
       const parts=layers.map((p,i)=>{
-        const [image,alternate,left,right,up,down,toe,offer,bind,detail]=images[i];
+        const [image,alternate,left,right,up,down,toe,offer,bind,detail,elbowUp,elbowDown,lift]=images[i];
         const part=preparePart(p,image,!gl,alternate);
         if(bind)part.bindImage=bind;
         if(detail)part.detailImage=detail;
+        if(lift)part.liftImage=lift;
         if(left && right) keys.init(part,left,right,up,down);
         if(toe) part.toeImage=toe;
         if(offer){
           const base=makeCanvas(part.width,part.height);
           base.getContext('2d').drawImage(part.surface,0,0);
-          part.offerArt={base,offer,key:0};
+          part.offerArt={base,offer,elbowUp,elbowDown,key:0,elbowLevel:0,revision:0};
         }
         return part;
       });
@@ -518,6 +528,33 @@
     }
     cameraGoal() {
       const goal=this.cameraViews[this.viewName];
+      const armCapture=this.trackedPose?.gesture?.capture;
+      if(this.viewName==='upper' && (armCapture?.nearUpper || armCapture?.farUpper)) {
+        // The portrait window fills its height. Give extended hands room
+        // without backing away when they already fit the normal waist shot.
+        const pose=this.trackedPose,{width,height}=this.canvas;
+        const scale=Math.min(width/goal.width,height/goal.height)*this.zoom;
+        if(scale>0) {
+          const roomW=width/scale,roomH=height/scale;
+          let left=goal.cx-roomW/2,right=left+roomW,top=goal.cy-roomH/2,bottom=top+roomH;
+          for(const near of [false,true]) {
+            const limb=near?pose.bones.arms.near:pose.bones.arms.far,pt=this.focusPoint;
+            this.rig.deform({id:near?'armNear':'armFar'},limb.cx,limb.cy,pose,pt,0);
+            left=Math.min(left,pt[0]-26);right=Math.max(right,pt[0]+26);
+            top=Math.min(top,pt[1]-26);bottom=Math.max(bottom,pt[1]+26);
+            if(this.rig.landmark(near?'grip':'hands',pose,pt)) {
+              // The grip anchor is in the palm; an open hand reaches about
+              // 80 artwork pixels beyond it. Leave air around the fingertips.
+              const handMargin=118;
+              left=Math.min(left,pt[0]-handMargin);right=Math.max(right,pt[0]+handMargin);
+              top=Math.min(top,pt[1]-handMargin);bottom=Math.max(bottom,pt[1]+handMargin);
+            }
+          }
+          const fit=Math.max((right-left)/roomW,(bottom-top)/roomH);
+          return {width:goal.width*fit,height:goal.height*fit,
+            cx:clamp(goal.cx,right-roomW*fit/2,left+roomW*fit/2),cy:top+roomH*fit/2};
+        }
+      }
       const balance=this.pose?.spine?.balance;
       if(this.viewName==='feet' && balance) {
         // A moving toe can cross either side of the old single-ankle closeup.
@@ -571,6 +608,7 @@
     }
     render() {
       if (this.lost || !this.pose) return;
+      this.applyFaceTracking();
       const face=this.pose.face, head=this.facePart;
       for(const part of this.headKeyParts)window.PortraitHeadKeys.draw(part,this.pose);
       if (head && !head.headKeys && window.drawFace) {
@@ -602,12 +640,18 @@
         const art=part.offerArt,arm=this.pose.bones.arms.near,amount=arm.offer;
         const showWrist=arm.material==='nearOffer';
         const key=Math.round(48*amount*amount*(3-2*amount));
-        if(key===art.key&&showWrist===art.showWrist)continue;
-        art.key=key;art.showWrist=showWrist;
+        const elbowLevel=arm.elbowMix&&art.elbowUp&&art.elbowDown?arm.elbowSign*Math.round(48*arm.elbowMix):0;
+        const wristLevel=(arm.material==='nearRelax'||arm.material==='nearTurn')?Math.round(48*(arm.sleeveMix||0)):0;
+        if(key===art.key&&elbowLevel===art.elbowLevel&&wristLevel===art.wristLevel&&showWrist===art.showWrist)continue;
+        art.key=key;art.elbowLevel=elbowLevel;art.wristLevel=wristLevel;art.showWrist=showWrist;art.revision++;
         const c=part.ctx;
         c.save();c.clearRect(0,0,part.width,part.height);c.drawImage(art.base,0,0);
         c.globalCompositeOperation='source-atop';c.globalAlpha=key/48;
         c.drawImage(art.offer,0,0);
+        if(elbowLevel){
+          c.globalAlpha=Math.abs(elbowLevel)/48;
+          c.drawImage(elbowLevel>0?art.elbowUp:art.elbowDown,0,0);
+        }
         if(showWrist){
           // The invitation artwork runs past the wrist crease into the
           // forearm. Remove the concealed old wrist, including its outline.
@@ -618,6 +662,15 @@
           }
           c.globalCompositeOperation='destination-out';c.globalAlpha=1;
           c.fillStyle=art.wristMask;c.fillRect(0,0,part.width,part.height);
+        }
+        if(wristLevel){
+          if(!art.handOverlap){
+            const x=arm.wx-part.x,y=arm.wy-part.y;
+            art.handOverlap=c.createLinearGradient(x-8*arm.vx,y-8*arm.vy,x-arm.vx,y-arm.vy);
+            art.handOverlap.addColorStop(0,'transparent');art.handOverlap.addColorStop(1,'black');
+          }
+          c.globalCompositeOperation='destination-out';c.globalAlpha=wristLevel/48;
+          c.fillStyle=art.handOverlap;c.fillRect(0,0,part.width,part.height);
         }
         c.restore();part.dirty=true;
       }
@@ -630,7 +683,7 @@
     }
     schedule() {
       if (this.frameId!==null || this.lost || this.disposed || document.hidden) return;
-      if (!this.playing && this.displayZoom===this.zoom && !this.cameraMoving) return;
+      if (!this.playing && this.displayZoom===this.zoom && !this.cameraMoving && !this.faceTracker?.active && !this.bodyTracker?.active) return;
       this.frameId=requestAnimationFrame(now => {
         this.frameId=null;
         const dt=this.last===null ? 0 : Math.min((now-this.last)/1000,.12);
@@ -656,6 +709,57 @@
     setTracking(value) {
       this.tracking=Boolean(value);
       if (!this.tracking) this.motion.look.active=false;
+    }
+    setFaceLandmarks(points,options={}) {
+      if(this.disposed || !window.PortraitFaceTracking || !this.rig.withFaceTracking)return false;
+      if(!this.faceTracker && !points)return false;
+      this.faceTracker??=new window.PortraitFaceTracking.Tracker();
+      const accepted=this.faceTracker.push(points,options);
+      this.schedule();
+      return accepted;
+    }
+    calibrateFace() { return this.faceTracker?.calibrate()??false; }
+    stopFaceTracking() {
+      this.faceTracker?.stop();
+      this.schedule();
+    }
+    setBodyTrackingGroups(groups={}) {
+      this.bodyGroups={torso:true,arms:true,...this.bodyGroups,...groups};
+      this.bodyTracker?.setGroups(this.bodyGroups);
+      if(this.bodyTracker)this.schedule();
+    }
+    setBodyLandmarks(points,options={}) {
+      if(this.disposed || !window.PortraitBodyTracking || !this.rig.withBodyTracking)return false;
+      if(!this.bodyTracker){
+        if(!points)return false;
+        this.bodyTracker=new window.PortraitBodyTracking.Tracker();
+        this.bodyTracker.setGroups(this.bodyGroups);
+      }
+      const accepted=this.bodyTracker.push(points,options);
+      this.schedule();
+      return accepted;
+    }
+    getBodyTrackingStatus(){return this.bodyTracker?.status()??{torso:false,arms:false,near:false,far:false};}
+    calibrateBody(){return this.bodyTracker?.calibrate()??false;}
+    stopBodyTracking(){this.bodyTracker?.stop();this.schedule();}
+    applyFaceTracking(now=performance.now()) {
+      if(!this.faceTracker&&!this.bodyTracker)return;
+      // Keep capture out of motion checkpoints, including when the timeline
+      // is paused and the same source frame is painted for each camera sample.
+      const base=this.pose===this.trackedPose?this.untrackedPose:this.pose;
+      const body=this.bodyTracker?.sample(now);
+      const captured=this.rig.withBodyTracking?.(base,body)??base;
+      const face=this.faceTracker?.sample(now);
+      this.untrackedPose=base;
+      const live=this.rig.withFaceTracking?.(captured,face)??captured;
+      if(body?.farUpper){
+        const dt=this.bodySwing?(now-this.bodySwing.time)/1000:0;
+        if(!this.bodySwing||dt>.35)this.bodySwing={pendant:null};
+        this.bodySwing.time=now;
+        this.motion.swingPendant.call(this.bodySwing,live,clamp(dt,0,.09));
+        live.charm=base.charm+(live.charm-base.charm)*body.farUpper.weight;
+      }else this.bodySwing=null;
+      this.pose=this.trackedPose=live;
     }
     setView(name) {
       if (!this.cameraViews[name]) return;
@@ -758,6 +862,7 @@
         this.layout();
       }
       this.render();
+      if(this.faceTracker?.active||this.bodyTracker?.active)this.schedule();
     }
     updateTake(method,...args) {
       if(!this.take) return;

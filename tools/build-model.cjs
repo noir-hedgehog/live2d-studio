@@ -343,6 +343,36 @@ async function palmCards(rgb,alpha) {
   ];
 }
 
+// Tint just the contour toward the adjacent painted skin. Each pose has its
+// own light and shadow, so sample its own drawing on each side of the arm.
+async function softenForearmInk(arm) {
+  const strengthByY = [[522, 0], [552, .14], [750, .14], [777, 0]];
+  for (const source of [arm.src, arm.offerSrc, arm.elbowUpSrc, arm.elbowDownSrc]) {
+    const file = path.join(root, source);
+    const {data, info} = await sharp(file).ensureAlpha().raw().toBuffer({resolveWithObject: true});
+    for (let row = 0; row < info.height; row++) {
+      const strength = interpolate(strengthByY, arm.y + row);
+      if (!strength) continue;
+      const start = row * info.width;
+      const alpha = x => data[4 * (start + x) + 3];
+      let left = 0, right = info.width - 1;
+      while (left < right && alpha(left) < 128) left++;
+      while (right > left && alpha(right) < 128) right--;
+      if (right - left < 10) continue;
+      for (const [edge, inward] of [[left, 1], [right, -1]]) {
+        const skin = 4 * (start + edge + 5 * inward);
+        for (let depth = -2; depth <= 2; depth++) {
+          const x = edge + depth * inward, i = 4 * (start + x);
+          if (x < 0 || x >= info.width || !alpha(x) || data[i + 1] >= data[skin + 1]) continue;
+          const tint = strength * (1 - Math.max(0, depth) / 3);
+          for (let c = 0; c < 3; c++) data[i + c] += Math.round((data[skin + c] - data[i + c]) * tint);
+        }
+      }
+    }
+    await sharp(data, {raw: info}).png().toFile(file);
+  }
+}
+
 async function main() {
   const file=process.argv[2] || path.join(root,'artwork','reference-hd.png');
   const {info,data}=await sharp(file).removeAlpha().toColourspace('srgb').raw().toBuffer({resolveWithObject:true});
@@ -379,9 +409,11 @@ async function main() {
   entries.push(...await palmCards(data,alpha),...await require('./build-greeting.cjs')(root,entries.find(part=>part.id==='armFar')));
   await require('./build-feet.cjs')(root,entries);
   await require('./build-offer-arm.cjs')(root,entries);
+  const nearArmKeys=await require('./build-elbow-keys.cjs')(root,entries);
+  await softenForearmInk(entries.find(part => part.id === 'armNear'));
   await require('./build-palms.cjs').buildAll(root);
   await require('./build-nape.cjs')(root,entries);
-  const manifest={width,height,parts:entries};
+  const manifest={width,height,parts:entries,nearArmKeys};
   await fs.writeFile(path.join(root,'model','character.js'),'window.CHARACTER_MODEL = '+JSON.stringify(manifest,null,2)+';\n');
   console.log(entries.length+' texture layers compiled at '+width+' × '+height+'.');
 }

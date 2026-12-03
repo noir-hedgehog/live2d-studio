@@ -30,7 +30,62 @@ function sleeveMesh(part,alpha,density) {
   }
   return {points,triangles};
 }
+async function trackedShoulder(){
+  const arm=part('armNear'),front=part('sleeveNear'),lining=part('sleeveNearInner'),socket=part('axillaNear');
+  const chest=part('bodice'),braid=part('braid'),keys=window.CHARACTER_MODEL.nearArmKeys;
+  assert(layers.indexOf(socket)<layers.indexOf(chest)&&layers.indexOf(chest)<layers.indexOf(braid));
+  for(const src of [chest.src,chest.bindSrc]){
+    const ink=await sharp(path.join(root,src)).ensureAlpha().raw().toBuffer();
+    for(let y=345;y<=408;y++){
+      const mid=y<360?490+(y-345)*.37:y<380?495.55+(y-360)*.28:501.15+(y-380)*.23;
+      for(const sign of [-1,1]){
+        assert([2,3,4,5].some(d=>{
+          const i=4*((y-chest.y)*chest.width+Math.round(mid+sign*d)-chest.x);
+          return ink[i+3]>170&&ink[i]<199;
+        }),'Gap in the braided-side shoulder strap at '+src+' / '+y);
+      }
+    }
+  }
+  const meshes=[];
+  for(const p of [arm,front,lining,socket]){
+    const mask=await texture(p);
+    if(p.liftSrc){
+      const raised=await texture({...p,src:p.liftSrc});
+      for(let i=0;i<mask.length;i++)mask[i]=Math.max(mask[i],raised[i]);
+    }
+    for(const density of [1,.65])meshes.push({p,...sleeveMesh(p,mask,density)});
+  }
+  const base=new rig.Motion().step(0);
+  let poses=0,triangles=0;
+  for(const lift of [5,30,45,55,70,73,90,114,138,150])for(const bend of [-100,-84,-43,8,70,106,137])
+    for(const projection of [.76,1])for(const depth of [-.67,0,.78])for(const yaw of [-.8,0,.8]){
+      const capture={nearUpper:{lift,projection,weight:1},nearLower:{bend,depth,wrist:0,weight:1},
+        torso:{yaw,roll:.32*yaw,weight:1}};
+      const pose=rig.withBodyTracking(base,capture),a=pose.bones.arms.near;
+      if(lift>=70&&Math.abs(bend)>=84){
+        assert.equal(a.elbowKey,bend>0?keys.up:keys.down);
+        assert(a.sleeveMix>.95&&a.elbowMix>.94,'tracked rotation must reach its raised drawing');
+        if(depth<0)assert.equal(rig.opacity('forearmNearFront',pose),0,'receding forearm crossed its sleeve');
+      }
+      for(const mesh of meshes){
+        const {p,points}=mesh;
+        const output=points.map(([x,y])=>posed(p,p.x+x,p.y+y,pose));
+        for(const [i,j,k] of mesh.triangles){
+          const [a,b,c]=[output[i],output[j],output[k]];
+          assert((b[0]-a[0])*(c[1]-a[1])>(b[1]-a[1])*(c[0]-a[0]),
+            'Folded '+p.id+' at lift '+lift+', bend '+bend+', depth '+depth+' / '+points[i]);
+          triangles++;
+        }
+      }
+      for(const [x,y] of [[505,420],[550,478],[587,532]]){
+        assert(dist(posed(front,x,y,pose),posed(lining,x,y,pose))<.001,'detached sleeve lining');
+      }
+      poses++;
+    }
+  console.log('Tracked braided-side shoulder: both strap paintings, '+poses+' poses, '+triangles+' oriented triangles.');
+}
 async function main(){
+  await trackedShoulder();
   const motion=new rig.Motion();motion.strength=0;motion.channels.get('strength').position=0;
   motion.trigger('hello');
   let peak;

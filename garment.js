@@ -187,6 +187,65 @@
     }
     ctx.restore();
   }
+  function sleeveShadow(part,far) {
+    const top=(far?453:482)-part.y,bottom=Math.min(part.height,(far?601:641)-part.y);
+    const strip=()=>{
+      const canvas=document.createElement('canvas');canvas.width=part.width;canvas.height=bottom-top;
+      return canvas;
+    };
+    const plates=new Map();
+    function lit(source,drawn=false){
+      if(plates.has(source))return plates.get(source);
+      const result=strip(),ctx=result.getContext('2d',{willReadFrequently:true});
+      ctx.drawImage(source,0,-top);
+      const pixels=ctx.getImageData(0,0,result.width,result.height),d=pixels.data;
+      for(let y=0;y<result.height;y++){
+        const zone=clamp(y/29)*clamp((result.height-y)/27);
+        // The flexed elbow has its own painted crease and already receives
+        // light outside the lifted cuff.
+        const underCuff=drawn?1-clamp((part.y+top+y-512)/38):1;
+        for(let x=0;x<result.width;x++){
+          const i=4*(y*result.width+x);
+          if(!d[i+3])continue;
+          const pigment=clamp((d[i]-d[i+1]-15)/39)*clamp((d[i]-165)/58);
+          const gain=.86*zone*pigment*underCuff;
+          d[i]+=gain*Math.max(0,254-d[i]);d[i+1]+=gain*Math.max(0,234-d[i+1]);
+          d[i+2]+=gain*Math.max(0,230-d[i+2]);
+        }
+      }
+      ctx.putImageData(pixels,0,0);plates.set(source,result);return result;
+    }
+    const original=strip(),exposed=strip();
+    let oldKey=null,oldLevel=0;
+    return (lift,weight)=>{
+      const t=clamp((lift-29)/46),level=Math.round(24*t*t*(3-2*t)*weight);
+      const key=part.offerArt?.revision??0;
+      if(level===oldLevel&&(level===0||oldKey===key))return;
+      if(oldKey!==key) {
+        const backup=original.getContext('2d');
+        backup.clearRect(0,0,original.width,original.height);backup.drawImage(part.surface,0,-top);
+        // Cache the four endpoint paintings, so a moving camera elbow never
+        // needs a pixel readback for an intermediate skin tone.
+        const c=exposed.getContext('2d'),art=part.offerArt;
+        c.clearRect(0,0,exposed.width,exposed.height);c.drawImage(lit(art?.base||part.surface),0,0);
+        if(art){
+          c.save();c.globalCompositeOperation='source-atop';
+          if(art.key){c.globalAlpha=art.key/48;c.drawImage(lit(art.offer),0,0);}
+          if(art.elbowLevel){
+            c.globalAlpha=Math.abs(art.elbowLevel)/48;
+            c.drawImage(lit(art.elbowLevel>0?art.elbowUp:art.elbowDown,true),0,0);
+          }
+          c.restore();
+        }
+        oldKey=key;
+      }
+      const ctx=part.ctx;
+      ctx.save();ctx.clearRect(0,top,part.width,bottom-top);
+      ctx.globalCompositeOperation='lighter';ctx.globalAlpha=1-level/24;ctx.drawImage(original,0,top);
+      ctx.globalAlpha=level/24;ctx.drawImage(exposed,0,top);ctx.restore();
+      oldLevel=level;part.dirty=true;
+    };
+  }
   function create(parts) {
     const light=document.createElement('canvas');light.width=366;light.height=124;
     const lightCtx=light.getContext('2d');
@@ -195,7 +254,11 @@
     const fabrics=parts.filter(p=>p.id.startsWith('sleeve')||p.id==='bodice'||p.id==='neckline').map(p=>{
       const base=document.createElement('canvas');
       base.width=p.width;base.height=p.height;base.getContext('2d').drawImage(p.surface,0,0);
-      const target=p.id.startsWith('sleeveFar')?registeredSleeve(sleeve,raisedArt,p.id==='sleeveFar'):null;
+      let target=p.id.startsWith('sleeveFar')?registeredSleeve(sleeve,raisedArt,p.id==='sleeveFar'):null;
+      if(p.liftImage){
+        target=document.createElement('canvas');target.width=p.width;target.height=p.height;
+        target.getContext('2d').drawImage(p.liftImage,0,0);
+      }
       let bind=null;
       if(p.bindImage){
         bind=document.createElement('canvas');bind.width=p.width;bind.height=p.height;
@@ -219,12 +282,18 @@
       ink.getContext('2d').drawImage(p.surface,0,0);
       return {p,ink,last:0};
     });
+    const elbowSkin=parts.filter(p=>['armFar','armNear','forearmFarFront','forearmNearFront'].includes(p.id))
+      .map(p=>({side:p.id.includes('Far')?'farUpper':'nearUpper',draw:sleeveShadow(p,p.id.includes('Far'))}));
     // Both passes depict one piece of fabric. Use the full sleeve to
     // register the paint; its front cut controls only which side of the arm
     // a texel occupies. Separate registrations create duplicate fold lines.
     const byId=new Map(fabrics.map(f=>[f.p.id,f]));
     for(const f of fabrics)f.fabric=byId.get(f.p.id+'Inner')||f;
     return pose=>{
+      for(const skin of elbowSkin){
+        const segment=pose.gesture?.capture?.[skin.side];
+        skin.draw(segment?.lift||0,segment?.weight||0);
+      }
       const yaw=pose.spine?.chestSin||0;
       const lightStep=Math.round(yaw*32);
       if(lightStep!==lastLight) {
@@ -232,8 +301,9 @@
         lastLight=lightStep;
       }
       for(const cap of skinCaps) {
-        if(cap.last===lightStep)continue;
-        cap.last=lightStep;
+        const revision=cap.p.offerArt?.revision||0;
+        if(cap.last===lightStep&&(!lightStep||cap.revision===revision))continue;
+        cap.last=lightStep;cap.revision=revision;
         const {p,ink}=cap,ctx=p.ctx;
         ctx.save();ctx.clearRect(0,0,ink.width,ink.height);ctx.drawImage(ink,0,0);
         ctx.beginPath();ctx.rect(0,0,ink.width,ink.height);ctx.clip();
@@ -257,7 +327,7 @@
         const lift=sleeve?clamp(Math.abs(arm?.du||0)/.72):0;
         const side=far?1:-1;
         const signed=side*yaw;
-        const raised=fabric.target?Math.round(window.PortraitRig.greetingWeight(pose)*128)/128:0;
+        const raised=fabric.target?Math.round(128*(far?window.PortraitRig.greetingWeight(pose):(arm?.sleeveMix||0)))/128:0;
         const shape=(fabric.bind?split:1)+'/'+raised;
         const key=Math.round(yaw*32)+'/'+Math.round(lift*24)+'/'+shape;
         if(key===fabric.last)continue;

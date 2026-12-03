@@ -74,7 +74,7 @@
     const turn=far?0:clamp(g.nearTurn||0,-1,1)*release;
     const open=clamp((far?g.open:g.nearOpen)||0);
     const hand=clamp(g['hand'+k]||0),wristManual=joint(j,'wrist'+k);
-    const deviation=clamp(wristManual*16+(far?1:-1)*hand*9+wave*raise*12,-24,24)*D;
+    let deviation=clamp(wristManual*16+(far?1:-1)*hand*9+wave*raise*12,-24,24)*D;
     const free=far?0:release;
     // The relaxed upper arm hangs a little out from the ribs. The elbow retains
     // a small flexion so the forearm and wrist do not form a locked straight line.
@@ -158,9 +158,27 @@
       projection=Math.min(1,Math.hypot(fx,fy)/b.l2);
       wristDepth=(Math.sign(wristDepth)||1)*b.l2*Math.sqrt(1-projection**2);
     }
+    const segment=g.capture?.[far?'farUpper':'nearUpper'];
+    const fore=g.capture?.[far?'farLower':'nearLower'];
+    let upperProjection=1;
+    if(segment||fore){
+      const relative=v-u;
+      if(segment){
+        const target=Math.PI/2+b.sign*segment.lift*D-.76*longRoll;
+        u=mix(u,target,segment.weight);
+        upperProjection=mix(1,segment.projection,segment.weight);
+      }
+      v=u+relative;
+      if(fore){
+        v=u+mix(relative,b.sign*fore.bend*D,fore.weight);
+        const z=mix(Math.asin(clamp(wristDepth/b.l2,-1,1)),Math.asin(fore.depth),fore.weight);
+        projection=Math.cos(z);wristDepth=b.l2*Math.sin(z);
+        if(Number.isFinite(fore.wrist))deviation=mix(deviation,fore.wrist*D,fore.weight);
+      }
+    }
     const du=u-b.u,dv=v-b.v;
     const worldUX=Math.cos(u),worldUY=Math.sin(u),worldVX=Math.cos(v),worldVY=Math.sin(v);
-    const elbowX=b.sx+b.l1*worldUX,elbowY=b.sy+b.l1*worldUY;
+    const elbowX=b.sx+b.l1*upperProjection*worldUX,elbowY=b.sy+b.l1*upperProjection*worldUY;
     // The offering forearm tips forwards in depth. Keep its actual length,
     // and project both the wrist joint and the forearm surface by the same
     // amount so the hand cannot slide away from the sleeve or painted wrist.
@@ -184,14 +202,23 @@
       if(far) material=wavePalm>=.5?'farWave':turnPalm>=.5?'farTurn':'farRelax';
       else material=offerPalm>=.5?'nearOffer':turnPalm>=.5?'nearTurn':'nearRelax';
     }
-    const side={...b,far,u,v,du,dv,twist,gravity,worldUX,worldUY,worldVX,worldVY,elbowX,elbowY,
+    const side={...b,far,u,v,du,dv,twist,gravity,upperProjection,worldUX,worldUY,worldVX,worldVY,elbowX,elbowY,
       wristX,wristY,wristDepth,projection,shoulder:rotation(du),lower:rotation(dv),
       handRotation:rotation(dv+deviation+oldTilt),
       cardRotation:rotation(v-Math.PI/2+deviation+newTilt),replacement,wavePalm,offerPalm,turnPalm,turnEdge,
-      material,roll:far?roll:turn+(.3*wristManual),raise,offer,turn,open,hand,
+      material,roll:far?roll:turn+(.3*wristManual),raise,offer,turn,open,hand,captureWeight:segment?.weight||0,
       fingerA:clamp(g['finger'+k+'A']||0),fingerB:clamp(g['finger'+k+'B']||0)};
     // Small cap close to the wrist shares the palm's twist with the forearm.
     side.wristDelta=deviation+oldTilt;
+    const drawings=!far&&window.CHARACTER_MODEL?.nearArmKeys;
+    if(drawings) {
+      side.sleeveMix=smooth(.58,1.06,-du);
+      side.elbowMix=smooth(.5,1.42,Math.abs(v-u))*smooth(.24,.83,-du)*(1-offer);
+      side.elbowKey=v<u?drawings.up:drawings.down;
+      side.elbowSign=v<u?1:-1;
+      side.drawnSleeve=drawings.sleeve;
+      side.sleeveAxis=drawings.up;
+    }
     return side;
   }
   function palmPoint(side,x,y,out,i,turn) {
@@ -279,6 +306,10 @@
     const radius=s.far?72:74;
     if(along<=-radius) {
       rigid(out,i,px,py,s.sx,s.sy,s.sx,s.sy,s.shoulder);
+      if(s.upperProjection<1){
+        const loss=(1-s.upperProjection)*((px-s.sx)*s.ux+(py-s.sy)*s.uy);
+        out[i]-=loss*s.worldUX;out[i+1]-=loss*s.worldUY;
+      }
       return;
     }
     if(along>=radius) {
@@ -301,8 +332,8 @@
     const t=(along+radius)/(2*radius),q=1-t;
     const srcX=s.cx+radius*(-q*q*s.ux+t*t*s.vx);
     const srcY=s.cy+radius*(-q*q*s.uy+t*t*s.vy);
-    const toX=s.elbowX+radius*(-q*q*s.worldUX+t*t*s.worldVX);
-    const toY=s.elbowY+radius*(-q*q*s.worldUY+t*t*s.worldVY);
+    const toX=s.elbowX+radius*(-q*q*s.worldUX*s.upperProjection+t*t*s.worldVX);
+    const toY=s.elbowY+radius*(-q*q*s.worldUY*s.upperProjection+t*t*s.worldVY);
     let ax=q*s.ux+t*s.vx,ay=q*s.uy+t*s.vy;
     let bx=q*s.worldUX+t*s.worldVX,by=q*s.worldUY+t*s.worldVY;
     const aLength=Math.hypot(ax,ay),bLength=Math.hypot(bx,by);
@@ -320,6 +351,48 @@
     }
     out[i]=toX+bx*slope-by*cross;
     out[i+1]=toY+by*slope+bx*cross;
+  }
+  // The two elbow paintings share the original wrist and sleeve UVs. Each
+  // station connects a pair of inked edges across the bend. The crease rides
+  // on a triangle between the two bones, while the shafts retain their girth.
+  function drawnElbow(s,x,y,out,i) {
+    if(!s.elbowMix||y<=506||y>=754)return;
+    const key=s.elbowKey,station=(y-key.top)/key.step,k=Math.floor(station);
+    const a=key.rows[k],b=key.rows[k+1],t=station-k;
+    const left=mix(a[0],b[0],t),right=mix(a[1],b[1],t),u=(x-left)/Math.max(1,right-left);
+    const dx=mix(mix(a[2],b[2],t),mix(a[4],b[4],t),u)-key.elbow[0];
+    const dy=mix(mix(a[3],b[3],t),mix(a[5],b[5],t),u)-key.elbow[1];
+    const [ux,uy,upperLength]=key.upper,[vx,vy,foreLength]=key.fore;
+    const upperScale=s.l1*s.upperProjection/upperLength,foreScale=s.l2*s.projection/foreLength;
+    const det=ux*vy-uy*vx;
+    const upper=(dx*vy-dy*vx)*upperScale/det,fore=(ux*dy-uy*dx)*foreScale/det;
+    let tx=upper*s.worldUX+fore*s.worldVX,ty=upper*s.worldUY+fore*s.worldVY;
+    const distal=y>=590;
+    const shaft=distal?smooth(636,730,y):1-smooth(505,549,y);
+    if(shaft){
+      const ax=distal?vx:ux,ay=distal?vy:uy;
+      const wx=distal?s.worldVX:s.worldUX,wy=distal?s.worldVY:s.worldUY;
+      const along=(dx*ax+dy*ay)*(distal?foreScale:upperScale),cross=(-dx*ay+dy*ax)*key.girth;
+      tx=mix(tx,along*wx-cross*wy,shaft);ty=mix(ty,along*wy+cross*wx,shaft);
+    }
+    const w=s.elbowMix*smooth(506,576,y)*(1-smooth(710,754,y));
+    out[i]=mix(out[i],s.elbowX+tx,w);out[i+1]=mix(out[i+1],s.elbowY+ty,w);
+  }
+  function seatWrist(s,x,y,out,i){
+    if(!s.sleeveMix||(s.material!=='nearRelax'&&s.material!=='nearTurn'))return;
+    const dx=x-s.wx,dy=y-s.wy,t=dx*s.vx+dy*s.vy;
+    if(t<=-70)return;
+    const across=dx*s.vy-dy*s.vx;
+    const left=-18.8+.13*Math.min(0,t+8)+.11*Math.max(0,t);
+    const right=12.5+.052*Math.min(0,t+6)+.30*Math.max(0,t);
+    const front=s.material==='nearRelax'?-15.7:-15.0;
+    const taper=Math.min(0,t+12);
+    const q=across*(across<0?(front+.10*taper)/left:(14.2-.07*taper)/right);
+    const angle=mix(s.v-Math.PI/2,s.cardRotation.a,smooth(-48,-12,t)),c=Math.cos(angle),sn=Math.sin(angle);
+    const along=t*s.projection;
+    const w=s.sleeveMix*smooth(-70,-21,t);
+    out[i]=mix(out[i],s.wristX+c*q-sn*along,w);
+    out[i+1]=mix(out[i+1],s.wristY+sn*q+c*along,w);
   }
   const sideOf={armFar:'far',handFar:'far',fingerFarA:'far',fingerFarB:'far',
     farCuff:'far',farWaveCuff:'far',farCharmAnchor:'far',armNear:'near',handNear:'near',fingerNearA:'near',fingerNearB:'near'};
@@ -340,6 +413,7 @@
         const depthLoss=(1-s.projection)*s.l2*Math.max(0,(d-onset)/(s.l2-onset))*smooth(-130,-66,along);
         out[i]-=depthLoss*s.worldVX;out[i+1]-=depthLoss*s.worldVY;
       }
+      if(!s.far){drawnElbow(s,x,y,out,i);seatWrist(s,x,y,out,i);}
     } else if(card) {
       let palmX=px,palmY=py;
       if(id==='farWave') {
@@ -468,10 +542,27 @@
     const c=Math.cos(angle),s=Math.sin(angle),dx=out[i]-arm.sx,dy=out[i+1]-arm.sy;
     out[i]=arm.sx+c*dx-s*dy;
     out[i+1]=arm.sy+s*dx+c*dy+Math.abs(arm.du)*6*t*t;
+    if(arm.upperProjection<1){
+      const loss=(1-arm.upperProjection)*(dx*arm.ux+dy*arm.uy);
+      out[i]-=loss*arm.worldUX;out[i+1]-=loss*arm.worldUY;
+    }
     if(arm.twist){
       const cross=dx*arm.uy-dy*arm.ux,twist=arm.twist*(.86-.36*t);
       const d=Math.sin(twist)*14*Math.exp(-.56*(cross/42)**2)+(Math.cos(twist)-1)*cross;
       out[i]+=arm.worldUY*d;out[i+1]-=arm.worldUX*d;
+    }
+    if(arm.sleeveMix){
+      const m=arm.drawnSleeve,key=arm.sleeveAxis;
+      const sx=m[0]*x+m[1]*y+m[2]-key.elbow[0],sy=m[3]*x+m[4]*y+m[5]-key.elbow[1];
+      const [ux,uy,length]=key.upper;
+      let along=(sx*ux+sy*uy)*arm.l1*arm.upperProjection/length,cross=(-sx*uy+sy*ux)*.61;
+      // Seat the shirring across the full deltoid. The hanging lip is free
+      // under gravity, so the adjustment falls away before the cuff opening.
+      const elastic=1-smooth(-.74,-.23,along/(arm.l1*arm.upperProjection));
+      along-=6*elastic;cross-=16*elastic;
+      const tx=arm.elbowX+along*arm.worldUX-cross*arm.worldUY;
+      const ty=arm.elbowY+along*arm.worldUY+cross*arm.worldUX;
+      out[i]=mix(out[i],tx,arm.sleeveMix);out[i+1]=mix(out[i+1],ty,arm.sleeveMix);
     }
   }
   function edgeProfile(progress) {

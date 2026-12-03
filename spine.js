@@ -287,8 +287,13 @@
         // A twisting humerus revolves inside the socket. Carry its shaft
         // with the cap instead of crushing it against the turning front rib.
         const arm=g==='nearArm'||id.startsWith('sleeveNear')?s.nearClavicle:s.farClavicle;
-        const shell=arm.jointTurn*smooth(310,389,y)*(1-smooth(486,568,y));
+        // A tracked elbow already has a camera-plane position. Transfer the
+        // movement of its socket along the shaft instead of sampling the rib
+        // cage a second time at each bent vertex.
+        const tracked=arm.captureWeight*smooth(388,485,y);
+        const shell=mix(arm.jointTurn*smooth(310,389,y)*(1-smooth(486,568,y)),1,tracked);
         v[0]=mix(v[0],beforeX+arm.ribX,shell);v[1]=mix(v[1],beforeY+arm.ribY,shell);
+        v[2]=mix(v[2],arm.socketDepth,tracked);
       }
     }
     const onHead=g==='head'||g==='plait';
@@ -683,6 +688,8 @@
       chestFrame(surface,x,c.bindY,spine);
       c.ribX=surface[0]-x;c.ribY=surface[1]-c.bindY;
       c.jointTurn=.43*smooth(.20,.90,Math.abs(j('shoulderTwist'+k)));
+      c.captureWeight=action.arms?.[k==='Far'?'far':'near']?.captureWeight||0;
+      c.socketDepth=armDepth(x,c.bindY,k==='Near');
     }
     const root=[505+paintedTurn(505,283,spine),283,headDepth(505,283)];
     rotate(root,spine.shapeSkull,1);rotate(root,spine.shapeCervical,1);

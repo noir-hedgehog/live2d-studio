@@ -268,6 +268,7 @@
         nearTurn:clamp(track('nearTurn')+local.nearTurn+restTurn,-1,1),handFar:pose.handFar,handNear:pose.handNear,
         fingerFarA:pose.fingerFarA,fingerFarB:pose.fingerFarB,fingerNearA:pose.fingerNearA,
         fingerNearB:pose.fingerNearB,gripLiftX:pose.holdX,gripLiftY:pose.holdY};
+      pose.posture=posture;pose.gesture=gesture;
       pose.bones=window.PortraitPosture.prepare(joints,posture,gesture,pose);
       pose.spine=pose.bones.spine;
       this.swingPendant(pose,dt);
@@ -325,10 +326,10 @@
     const a=p.bones.arms.far;
     const ux=275/409.187,uy=-303/409.187,fx=-11/258.234,fy=-258/258.234;
     // Upper link is measured from elbow towards shoulder; forearm towards wrist.
-    const upper=(dx,dy,px,py,dest)=>greetingLink(x,y,ux,uy,a.l1/409.187,dx,dy,-dy,dx,.56,px,py,dest);
-    const lower=(dx,dy,px,py,dest)=>greetingLink(x,y,fx,fy,a.l2/258.234,dx,dy,-dy,dx,.53,px,py,dest);
-    upper(-a.worldUX,-a.worldUY,a.elbowX,a.elbowY,greetUpper);
-    lower(a.worldVX,a.worldVY,a.elbowX,a.elbowY,greetLower);
+    const upper=(dx,dy,px,py,dest,scale=1)=>greetingLink(x,y,ux,uy,a.l1*scale/409.187,dx,dy,-dy,dx,.56,px,py,dest);
+    const lower=(dx,dy,px,py,dest,scale=1)=>greetingLink(x,y,fx,fy,a.l2*scale/258.234,dx,dy,-dy,dx,.53,px,py,dest);
+    upper(-a.worldUX,-a.worldUY,a.elbowX,a.elbowY,greetUpper,a.upperProjection);
+    lower(a.worldVX,a.worldVY,a.elbowX,a.elbowY,greetLower,a.projection);
     upper(-a.ux,-a.uy,a.cx,a.cy,upperBind);
     lower(a.vx,a.vy,a.cx,a.cy,lowerBind);
     const humerus=kind==='sleeve'?1:ramp(157,220,x)*ramp(643,701,y);
@@ -343,8 +344,8 @@
       const det=275*(-258)-(-303)*(-11);
       const dx=x-149,dy=y-795,upper=(-258*dx+11*dy)/det,lower=(275*dy+303*dx)/det;
       const U=upper*a.l1,L=lower*a.l2;
-      out[i]+=(a.elbowX-U*a.worldUX+L*a.worldVX-out[i])*elbow;
-      out[i+1]+=(a.elbowY-U*a.worldUY+L*a.worldVY-out[i+1])*elbow;
+      out[i]+=(a.elbowX-U*a.upperProjection*a.worldUX+L*a.projection*a.worldVX-out[i])*elbow;
+      out[i+1]+=(a.elbowY-U*a.upperProjection*a.worldUY+L*a.projection*a.worldVY-out[i+1])*elbow;
       bx+=(a.cx-U*a.ux+L*a.vx-bx)*elbow;
       by+=(a.cy-U*a.uy+L*a.vy-by)*elbow;
     }
@@ -384,31 +385,86 @@
     }
   }
   const shoulderTorso={id:'bodice'};
-  function shoulderSkin(x,y,p,out,i) {
+  const deltoidOutline=[[289,394],[293,379],[297,361],[301,350],[307,340],[314,334],[321,331],[330,330],[339,329]];
+  function raisedShoulder(x,y,arm) {
+    const border=352-19.5*ramp(326,399,y)+8*ramp(410,451,y);
+    const bind=.28+.72*ramp(329,361,y);
+    // Past horizontal the hidden half of this deltoid revolves with its
+    // cap. Spread the rotation across the acromion as it clears the braid.
+    const overhead=arm.braidedSide?ramp(1.35,2,arm.du):0;
+    const lift=bind+overhead*(.46+.54*ramp(325,365,y)-bind);
+    const t=(1-ramp(border-53,border+4,x))*lift;
+    const dx=x-arm.sx,dy=y-arm.sy,a=arm.du*t,c=Math.cos(a),s=Math.sin(a);
+    const loss=(1-arm.upperProjection)*(dx*arm.ux+dy*arm.uy)*t;
+    return [arm.sx+c*dx-s*dy-loss*arm.worldUX,arm.sy+s*dx+c*dy-loss*arm.worldUY];
+  }
+  function shoulderContour(arm) {
+    // Round the painted outer deltoid into the clavicle with a tangent
+    // continuous curve. At overhead angles a simple skin-weight gradient
+    // folds the small inked edge back on itself above the shoulder joint.
+    const src=deltoidOutline,d=[0],a=raisedShoulder(...src[0],arm),b=raisedShoulder(...src.at(-1),arm);
+    for(let k=1;k<src.length;k++)d.push(d[k-1]+Math.hypot(src[k][0]-src[k-1][0],src[k][1]-src[k-1][1]));
+    const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    const crown=arm.braidedSide?.10*len*(1-ramp(1.55,2.2,arm.du)):0;
+    const c1=[a[0]-.36*len*arm.worldUX,a[1]-.36*len*arm.worldUY-crown];
+    const c2=[b[0]-.31*len,b[1]+.03*len-crown];
+    return src.map(([x,y],k)=>{
+      const t=d[k]/d.at(-1),q=1-t,point=raisedShoulder(x,y,arm);
+      return [x,y,...point.map((v,i)=>q*q*q*a[i]+3*q*q*t*c1[i]+3*q*t*t*c2[i]+t*t*t*b[i]-v)];
+    });
+  }
+  function shoulderSkin(part,restX,restY,p,out,i) {
     // The outer deltoid moves with the humerus, while the strap and base
     // of the axillary fold lie on the thorax. Both ends use the very same
     // FK and torso projection as their neighbours, in either chest view.
+    const near=part.shoulderSkin==='near';
+    const x=near?845-restX:restX,y=near?restY-2:restY;
+    const side=near?p.bones.arms.near:p.bones.arms.far;
+    // Use the same painted axillary fold in its registered shoulder frame.
+    // The two humeri have distinct bind directions and projected lengths.
+    const arm=near?(side.reflectedCap??={sx:845-side.sx,sy:side.sy-2,du:-side.du,raise:0,braidedSide:true,
+      ux:-side.ux,uy:side.uy,worldUX:-side.worldUX,worldUY:side.worldUY,upperProjection:side.upperProjection}):side;
     const border=352-19.5*ramp(326,399,y)+8*ramp(410,451,y);
     const t=(1-ramp(border-53,border+4,x))*(.28+.72*ramp(329,361,y));
-    const arm=p.bones.arms.far,a=clamp(arm.du,-.37,.82);
+    const a=clamp(arm.du,-.37,.82);
     const ux=x-arm.sx,uy=y-arm.sy,c=Math.cos(a),sn=Math.sin(a);
     const dx=(c-1)*ux-sn*uy,dy=sn*ux+(c-1)*uy;
     // Across the ribs the deltoid compresses against the chest instead of
     // travelling through it. Project the resulting skin with one rib surface,
     // so turning the torso never shears two independently projected edges.
-    const sx=x+(dx>0?12*Math.tanh(dx/12):dx)*t;
+    let sx=x+(dx>0?12*Math.tanh(dx/12):dx)*t;
     // Near the lowered position the axillary skin closes against the ribs
     // before the cuff settles. Its fold rolls down under the shirring and
     // unfolds as the upper arm lifts away, keeping the strap's chest edge fixed.
     const lift=arm.raise,closing=ramp(.006,.12,lift)*(1-ramp(.16,.49,lift));
     const fold=ramp(301,317,x)*(1-ramp(320,336,x))*ramp(376,405,y);
-    const sy=y+17*Math.tanh(dy/17)*t+11*closing*fold;
+    let sy=y+17*Math.tanh(dy/17)*t+11*closing*fold;
+    const exposure=(near?1:(p.gesture?.capture?.farUpper?.weight||0))*ramp(.48,.96,arm.du);
+    if(exposure){
+      // Beyond the illustrated greeting the humerus clears the axilla.
+      // Carry the outer skin all the way to the raised sleeve, while the
+      // chest-side fold stays on the ribs instead of leaving a pointed flap.
+        const raised=raisedShoulder(x,y,arm);
+        const rail=arm.raisedContour??=shoulderContour(arm);
+        let nearest=42*42,ox=0,oy=0;
+        for(let k=1;k<rail.length;k++){
+          const l=rail[k-1],r=rail[k],dx=r[0]-l[0],dy=r[1]-l[1];
+          const at=clamp(((x-l[0])*dx+(y-l[1])*dy)/(dx*dx+dy*dy));
+          const dist=(x-l[0]-dx*at)**2+(y-l[1]-dy*at)**2;
+          if(dist>=nearest)continue;
+          nearest=dist;ox=l[2]+at*(r[2]-l[2]);oy=l[3]+at*(r[3]-l[3]);
+        }
+        const inside=1-ramp(2,42,Math.sqrt(nearest));
+        sx+=(raised[0]+ox*inside-sx)*exposure;
+        sy+=(raised[1]+oy*inside-sy)*exposure;
+    }
+    if(near){sx=845-sx;sy+=2;}
     out[i]=sx;out[i+1]=sy;
     window.PortraitSpine.apply(shoulderTorso,sx,sy,p.spine,out,i);
-    breathing(x,y,p,out,i);
+    breathing(restX,restY,p,out,i);
   }
   function deform(part,x,y,p,out,i) {
-    if(part.shoulderSkin){shoulderSkin(x,y,p,out,i);return;}
+    if(part.shoulderSkin){shoulderSkin(part,x,y,p,out,i);return;}
     if(part.armStrip){greetingStrip(part,x,y,p,out,i);return;}
     if(part.greeting) {greetingVertex(part.greeting,x,y,p,out,i);return;}
     part=part.parentArt||part;
@@ -537,9 +593,74 @@
       // An acutely flexed elbow brings the forearm in front of the cuff.
       // Feather the pass between elbow and bracelet in the original arm UVs.
       const arm=id==='forearmFarFront'?p.bones.arms.far:p.bones.arms.near;
-      return ramp(1.53,2.17,Math.abs(arm.v-arm.u))*(arm.far?Number(!useArm):1);
+      const camera=p.gesture?.capture?.[arm.far?'farLower':'nearLower'];
+      const front=camera?1-camera.weight*(1-ramp(-.24,.14,camera.depth)):1;
+      return ramp(1.53,2.17,Math.abs(arm.v-arm.u))*front*(arm.far?Number(!useArm):1);
     }
     return window.PortraitArms.opacity(id,p.bones.arms);
   }
-  window.PortraitRig={Motion,handles,deform,landmark,opacity,greetingWeight,clips:window.PortraitActions.clips,views,layers:window.PortraitPosture.layers,gazeOrigin:{x:421,y:188}};
+  function withFaceTracking(base,capture) {
+    if(!capture || !capture.weight)return base;
+    const w=clamp(capture.weight),mix=(a,b)=>a+(b-a)*w;
+    const joints={...base.joints};
+    for(const key of ['headYaw','headPitch','headRoll']) {
+      // Camera head angles are absolute. Discount the portion already carried
+      // by a separately tracked torso so a whole-body turn is counted once.
+      const carrier=base.cameraTorso?.[key]||0;
+      joints[key]=mix(joints[key],clamp(capture[key]-carrier,-1,1));
+    }
+    for(const key of ['head','neck'])joints[key]*=1-w;
+    const f=base.face;
+    const face={...f,leftClosed:mix(1-(1-f.wink)*(1-f.blink),capture.leftClosed),
+      rightClosed:mix(f.blink,capture.rightClosed),mouthOpen:mix(f.mouthOpen,capture.mouthOpen)};
+    // Use the normal signed head keys, neck attachment and spine solver.
+    // Body and gesture timelines continue independently under the live take.
+    const arms=base.bones.arms;
+    const spine=window.PortraitSpine.prepare(joints,base,{...base,arms,raise:arms.raise,
+      lookX:base.lookX*(1-w),lookY:base.lookY*(1-w),neck:base.neck*(1-w)});
+    const live={...base,joints,face,spine,bones:{...base.bones,spine},charmAnchor:[0,0]};
+    landmark('charm',live,live.charmAnchor);
+    return live;
+  }
+  function withBodyTracking(base,capture) {
+    if(!capture)return base;
+    const {torso,lean,farUpper,nearUpper}=capture;
+    const fw=farUpper?.weight||0,nw=nearUpper?.weight||0;
+    const mix=(a,b,w)=>a+(b-a)*w;
+    const joints={...base.joints},posture={...base.posture},gesture={...base.gesture,capture};
+    if(torso){
+      joints.waistYaw=mix(joints.waistYaw,.60*torso.yaw,torso.weight);
+      joints.chestYaw=mix(joints.chestYaw,.82*torso.yaw,torso.weight);
+      joints.waistRoll=mix(joints.waistRoll,.94*torso.roll,torso.weight);
+      joints.waist*=1-torso.weight;
+    }
+    if(lean)joints.waistPitch=mix(joints.waistPitch,.72*lean.pitch,lean.weight);
+    if(nw) {
+      // Open the held skirt before the right wrist travels. Both materials
+      // remain attached to the very same solved fingertip during release.
+      posture.release=mix(posture.release,1,ramp(0,.58,nw));
+      posture.lowerNear=mix(posture.lowerNear,1,nw);
+      joints.clavicleNear=mix(joints.clavicleNear,.35*ramp(40,100,nearUpper.lift),nw);
+    }
+    if(fw){
+      posture.lowerFar=mix(posture.lowerFar,1,fw);
+      // Retain the lifted sleeve and palm only for the illustrated, folded
+      // greeting. A straight lateral reach uses the singleskin arm and cuff.
+      const elbow=capture.farLower,matching=elbow?ramp(72,128,elbow.bend)*ramp(12,40,farUpper.lift)
+        *(1-ramp(66,85,farUpper.lift))*elbow.weight:0;
+      gesture.raise=mix(gesture.raise,matching,fw);
+      joints.clavicleFar=mix(joints.clavicleFar,.35*ramp(40,100,farUpper.lift),fw);
+    }
+    const bones=window.PortraitPosture.prepare(joints,posture,gesture,base);
+    const spine=bones.spine,old=base.spine.angles,now=spine.angles;
+    const degrees=window.PortraitSpine.manualDegrees;
+    const cameraTorso={headYaw:(now.waistYaw+now.chestJoint-old.waistYaw-old.chestJoint)/degrees.headYaw,
+      headPitch:(now.waistPitch-old.waistPitch)/degrees.headPitch,
+      headRoll:(now.waistRoll-old.waistRoll)/degrees.headRoll};
+    const live={...base,joints,posture,gesture,bones,spine,cameraTorso,release:posture.release,
+      jointWaist:clamp(joints.waistYaw+.52*joints.waistRoll+.27*joints.waistPitch+joints.waist,-1,1),charmAnchor:[0,0]};
+    landmark('charm',live,live.charmAnchor);
+    return live;
+  }
+  window.PortraitRig={Motion,handles,deform,landmark,opacity,greetingWeight,withFaceTracking,withBodyTracking,clips:window.PortraitActions.clips,views,layers:window.PortraitPosture.layers,gazeOrigin:{x:421,y:188}};
 })();

@@ -116,6 +116,7 @@ async function buildGarment(root,entries,rawPhoto,axilla,alpha){
   }
   await require('./build-shoulder.cjs')(root,entries,p,out,clothMask,rawPhoto);
   p.bindSrc=await bindDrawing(root,p,rawPhoto,alpha);
+  await require('./build-near-shoulder.cjs')(root,entries,p,out,clothMask);
   p.src='model/garment/bodice.png';
   await sharp(out,{raw:{width:p.width,height:p.height,channels:4}}).png().toFile(path.join(root,p.src));
 }

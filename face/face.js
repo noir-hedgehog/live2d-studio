@@ -274,8 +274,8 @@
     const blink=clamp(p.blink || 0),wink=clamp(p.wink || 0);
     const gx=clamp(p.gazeX || 0,-1,1),gy=clamp(p.gazeY || 0,-1,1);
     const smile=clamp(p.smile || 0);
-    renderEye(ctx,material.left,1-(1-wink)*(1-blink),gx,gy,smile);
-    renderEye(ctx,material.right,blink,gx,gy,smile);
+    renderEye(ctx,material.left,clamp(p.leftClosed??(1-(1-wink)*(1-blink))),gx,gy,smile);
+    renderEye(ctx,material.right,clamp(p.rightClosed??blink),gx,gy,smile);
     mouth(ctx,material.mouth,smile,clamp(p.mouthOpen || 0));
   };
 })();

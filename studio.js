@@ -15,6 +15,16 @@
   const postureButtons = [...document.querySelectorAll("[data-posture]")];
   const supportButtons = [...document.querySelectorAll("[data-support]")];
   const posture = {release: 0, lowerFar: 0, lowerNear: 0, support: 0};
+  const upperWindow = new URLSearchParams(location.search).get("window") === "upper";
+  const cameraPanel = byId("camera-panel");
+  let camera;
+  if (upperWindow) {
+    document.documentElement.classList.add("upper-window");
+    document.title = "白裙少女 · 半身预览";
+    preview.append(cameraPanel);
+    byId("return-studio").hidden = false;
+    preview.querySelector(".stage-label").lastChild.textContent = "半身预览";
+  }
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const defaultStrength = 65;
   let engine;
@@ -53,12 +63,20 @@
     engine.setTracking(value);
   }
 
+  function frameUpperWindow() {
+    if (!upperWindow || !engine || engine.viewName !== "upper") return;
+    const box = canvas.getBoundingClientRect();
+    const upper = window.PortraitRig.views.upper;
+    if (box.width && box.height) engine.setZoom(Math.max(1, upper.width * box.height / (upper.height * box.width)));
+  }
+
   function setView(id) {
     preview.classList.toggle("close-up", id !== "full");
     for (const view of views) {
       view.setAttribute("aria-pressed", String(view.dataset.view === id));
     }
     engine.setView(id);
+    frameUpperWindow();
   }
 
   const axisDefinitions = {
@@ -342,7 +360,7 @@
       axis.reflect();
     }
     selectGroup("head");
-    setView("full");
+    setView(upperWindow ? "upper" : "full");
     play(!reducedMotion.matches);
   }
 
@@ -356,6 +374,8 @@
     const value=Number(query.get("value"));
     const hasAxis=axis && query.has("value") && Number.isFinite(value);
     const editSkeleton=query.get("edit")==="1";
+    const view=query.get("view");
+    if(!upperWindow && views.some(item=>item.dataset.view===view)) setView(view);
     if(!button && !hasStance && !hasAxis && !editSkeleton) return;
     if(hasStance || hasAxis) play(false);
     if(hasStance) {
@@ -368,8 +388,6 @@
       axis.range.dispatchEvent(new Event("input"));
     }
     selectTab(byId(button?"tab-actions":hasAxis?"tab-adjust":"tab-postures"));
-    const view=query.get("view");
-    if(views.some(item=>item.dataset.view===view)) setView(view);
     if(query.get("skeleton")==="1") byId("support-toggle").click();
     if(editSkeleton) byId("handle-toggle").click();
     if(!button) return;
@@ -440,6 +458,7 @@
   for (const view of views) view.addEventListener("click", () => setView(view.dataset.view));
   for (const button of actions) button.addEventListener("click", () => trigger(button));
   reset.addEventListener("click", () => {
+    camera?.stop();
     engine.reset();
     setDefaults();
     byId("announcement").textContent = "已恢复默认设置";
@@ -467,6 +486,69 @@
   byId("retry").addEventListener("click", () => window.location.reload());
   byId("show-alignment").addEventListener("click", () => byId("alignment-dialog").showModal());
 
+  const cameraStart = byId("camera-start"), cameraStop = byId("camera-stop");
+  const cameraCalibrate = byId("camera-calibrate"), cameraDevice = byId("camera-device");
+  const captureGroups = [...document.querySelectorAll("[data-capture]")];
+  const groupStatusLabels = {idle: "", off: "", loading: "准备中", tracking: "跟随中", searching: "寻找中", error: "异常"};
+  function reflectCalibration(state) {
+    const face = byId("camera-face"), torso = byId("camera-torso");
+    const running = state === "tracking" || state === "searching";
+    cameraCalibrate.hidden = !running || (!face.checked && !torso.checked);
+    cameraCalibrate.disabled = !running || (face.parentElement.dataset.status !== "tracking" && torso.parentElement.dataset.status !== "tracking");
+    cameraCalibrate.textContent = face.checked && torso.checked ? "校准姿势" : face.checked ? "校准正脸" : "校准躯干";
+  }
+  function reflectCaptureGroups(groups, statuses) {
+    for (const checkbox of captureGroups) {
+      const key = checkbox.dataset.capture;
+      checkbox.checked = groups[key];
+      checkbox.parentElement.dataset.status = statuses[key];
+      byId("camera-" + key + "-state").textContent = groupStatusLabels[statuses[key]];
+    }
+    cameraStart.disabled = !Object.values(groups).some(Boolean);
+    reflectCalibration(cameraPanel.dataset.state);
+  }
+  for (const checkbox of captureGroups) {
+    checkbox.addEventListener("change", () => camera?.setGroup(checkbox.dataset.capture, checkbox.checked));
+  }
+  function reflectCamera(state, message) {
+    cameraPanel.dataset.state = state;
+    byId("camera-status").textContent = message;
+    const off = state === "idle" || state === "error";
+    cameraStart.hidden = !off;
+    cameraStart.textContent = state === "error" ? "重新启动" : "启动捕捉";
+    reflectCalibration(state);
+    cameraStop.hidden = off;
+    cameraStop.textContent = state === "requesting" || state === "loading" ? "取消启动" : "停止捕捉";
+    cameraDevice.disabled = state === "requesting";
+  }
+  function listCameras(devices, activeId) {
+    cameraDevice.replaceChildren(...devices.map((item, index) => {
+      const option = document.createElement("option");
+      option.value = item.deviceId;
+      option.textContent = item.label || "摄像头 " + (index + 1);
+      return option;
+    }));
+    if (activeId) cameraDevice.value = activeId;
+    byId("camera-device-row").hidden = devices.length < 2;
+  }
+  cameraStart.addEventListener("click", () => camera?.start());
+  cameraStop.addEventListener("click", () => { camera?.stop(); cameraStart.focus(); });
+  cameraCalibrate.addEventListener("click", () => camera?.calibrate());
+  cameraDevice.addEventListener("change", () => camera?.start(cameraDevice.value));
+  window.addEventListener("pagehide", () => camera?.stop());
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && camera?.run) camera.stop("页面已转到后台，摄像头已关闭。");
+  });
+  byId("open-upper").addEventListener("click", event => {
+    if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const popup = window.open(event.currentTarget.href, "portrait-upper", "popup,width=760,height=820,resizable=yes");
+    if (popup) {
+      popup.opener = null;
+      popup.focus();
+      event.preventDefault();
+    }
+  });
+
   async function initialize() {
     const firstTexture = window.CHARACTER_MODEL?.parts?.[0]?.src;
     if (location.protocol === "file:" && firstTexture && !/^[a-z][a-z\d+.-]*:/i.test(firstTexture)) {
@@ -486,8 +568,17 @@
         },
       });
       window.PortraitSupportView.attach(engine);
+      camera = new window.PortraitCameraSession(byId("camera-input"), engine, {
+        onState: reflectCamera,
+        onDevices: listCameras,
+        onGroups: reflectCaptureGroups,
+        onReady: () => {
+          if (engine.viewName === "full") setView("upper");
+        },
+      });
       setDefaults();
-      const controls = [playback, tracking, strength, reset, partSelect, partRange, ...axes.map(axis => axis.range),
+      if (upperWindow) new ResizeObserver(frameUpperWindow).observe(canvas);
+      const controls = [playback, tracking, strength, reset, cameraStart, ...captureGroups, partSelect, partRange, ...axes.map(axis => axis.range),
         ...views, ...actions, ...postureButtons, ...supportButtons];
       for (const control of controls) control.disabled = false;
       byId("engine-state").dataset.state = "ready";

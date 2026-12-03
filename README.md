@@ -2,6 +2,18 @@
 
 双击 `preview.html` 可离线播放和调姿。模型使用 736 × 1863 的正面原画、自研骨架和三角网格渲染器，所有脚本和纹理均打包在单文件中。WebGL 2、WebGL 1 和 Canvas 2D 使用同一套姿势求解。
 
+## 半身窗口与摄像头捕捉
+
+从工作台点 **独立半身窗口**，或打开[本机半身预览](http://127.0.0.1:8796/?window=upper&view=upper)。在 **摄像头捕捉** 中勾选要跟随的部位，点 **启动捕捉** 并允许使用摄像头。三个开关默认勾选，捕捉过程中也可单独切换。
+
+- **脸部** 跟随转头、点头、侧倾、左右眼眨动和张口。
+- **躯干** 根据双肩跟随上身转向和侧倾。腰髋也在画面内时可跟随前后俯仰。
+- **手臂** 根据肩、肘、腕带动左右臂。把镜头拉远到能看到两个手肘和手腕，举手、平举和屈肘时更容易连续跟随。
+
+脸部或躯干跟随开启后，可自然坐好、正对镜头，睁眼放松嘴唇，再点 **校准姿势** 记录中立位。手臂直接跟随举手和屈肘的角度。勾选的部位使用同一摄像头，角色以镜像方式跟随。关闭某组或相应部位离开画面时，该部位平滑回到模型原有姿势。关闭最后一组、点 **停止捕捉** 或关闭窗口均会释放摄像头。
+
+如有多台摄像头，可在授权后切换设备。视频由本机的 MediaPipe Face Landmarker 和 Pose Landmarker Lite 处理，无需麦克风。双击 `preview.html` 可使用内嵌的模型和运行库，捕捉需要支持摄像头和 WebGL 的浏览器。第三方资源的版本与许可证见 [NOTICE](vendor/mediapipe/NOTICE.md)。
+
 ## 拖动骨架
 
 选择一侧支撑腿，点击预览下方的 **编辑骨架**。画面暂停在当前帧，六个圆环分别位于胸骨、骨盆中心、两只手腕和两只脚踝。拖动圆环可改变姿势，也可在下方选中该点，用水平 X、垂直 Y 滑杆按原画像素微调。X 向右、Y 向下。
@@ -81,6 +93,7 @@ player.setPlaying(true);           // 从该帧继续
 | `actions.js`、`posture.js`、`rig.js` | 动作时间线、父子骨骼、附属物弹簧和网格形变 |
 | `garment.js`、`cloth.js`、`leg-light.js` | 独立袖筒材质、裙褶重配准、前后腿明暗与裁剪投影 |
 | `face/face.js`、`face/head-keys.js`、`model/head-keys/` | 原画及四个方向的头部关键造型与表情 |
+| `camera-session.js`、`face/tracking.js`、`body/tracking.js` | 摄像头启停、面部与上半身跟随、校准与离开画面后的过渡 |
 | `engine.js` | 网格绘制、局部透明度、镜头跟随和点击检测 |
 | `index.html`、`studio.js`、`studio.css`、`support-view.js` | 预览控制台与支撑骨架视图 |
 
@@ -97,6 +110,9 @@ node tools/build-cloth.cjs
 python3 tools/build-head-keys.py
 node tools/bundle.mjs
 node tools/check-head-keys.cjs
+node tools/check-face-tracking.cjs
+node tools/check-body-tracking.cjs
+node tools/check-camera-session.cjs
 node tools/check-keyframes.cjs
 node tools/check-arms.cjs
 node tools/check-balance.cjs
