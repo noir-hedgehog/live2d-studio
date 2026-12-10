@@ -6,30 +6,31 @@
   <meta name="theme-color" content="#f8f7f4">
   <title>Live2D 工作台</title>
   <script>if(new URLSearchParams(location.search).get("window")==="upper")document.documentElement.classList.add("upper-window");</script>
-  <link rel="stylesheet" href="studio.css?v=b6bd54927467">
-  <script defer src="model/character.js?v=b6bd54927467"></script>
-  <script defer src="face/face.js?v=b6bd54927467"></script>
-  <script defer src="face/head-keys.js?v=b6bd54927467"></script>
-  <script defer src="cloth.js?v=b6bd54927467"></script>
-  <script defer src="spine.js?v=b6bd54927467"></script>
-  <script defer src="arms.js?v=b6bd54927467"></script>
-  <script defer src="posture.js?v=b6bd54927467"></script>
-  <script defer src="actions.js?v=b6bd54927467"></script>
-  <script defer src="rig.js?v=b6bd54927467"></script>
-  <script defer src="garment.js?v=b6bd54927467"></script>
-  <script defer src="leg-light.js?v=b6bd54927467"></script>
-  <script defer src="face/tracking.js?v=b6bd54927467"></script>
-  <script defer src="body/tracking.js?v=b6bd54927467"></script>
-  <script defer src="live-face.js?v=b6bd54927467"></script>
-  <script defer src="engine.js?v=b6bd54927467"></script>
-  <script defer src="microphone.js?v=b6bd54927467"></script>
-  <script defer src="api.js?v=b6bd54927467"></script>
-  <script defer src="support-view.js?v=b6bd54927467"></script>
-  <script defer src="face/detector.js?v=b6bd54927467"></script>
-  <script defer src="face/pose-detector.js?v=b6bd54927467"></script>
-  <script defer src="camera-session.js?v=b6bd54927467"></script>
-  <script defer src="presentation.js?v=b6bd54927467"></script>
-  <script defer src="studio.js?v=b6bd54927467"></script>
+  <link rel="stylesheet" href="studio.css?v=86d0b28cf3f7">
+  <script defer src="model/character.js?v=86d0b28cf3f7"></script>
+  <script defer src="face/face.js?v=86d0b28cf3f7"></script>
+  <script defer src="face/head-keys.js?v=86d0b28cf3f7"></script>
+  <script defer src="cloth.js?v=86d0b28cf3f7"></script>
+  <script defer src="spine.js?v=86d0b28cf3f7"></script>
+  <script defer src="arms.js?v=86d0b28cf3f7"></script>
+  <script defer src="posture.js?v=86d0b28cf3f7"></script>
+  <script defer src="actions.js?v=86d0b28cf3f7"></script>
+  <script defer src="rig.js?v=86d0b28cf3f7"></script>
+  <script defer src="garment.js?v=86d0b28cf3f7"></script>
+  <script defer src="leg-light.js?v=86d0b28cf3f7"></script>
+  <script defer src="face/tracking.js?v=86d0b28cf3f7"></script>
+  <script defer src="body/tracking.js?v=86d0b28cf3f7"></script>
+  <script defer src="live-face.js?v=86d0b28cf3f7"></script>
+  <script defer src="engine.js?v=86d0b28cf3f7"></script>
+  <script defer src="microphone.js?v=86d0b28cf3f7"></script>
+  <script defer src="api.js?v=86d0b28cf3f7"></script>
+  <script defer src="support-view.js?v=86d0b28cf3f7"></script>
+  <script defer src="face/detector.js?v=86d0b28cf3f7"></script>
+  <script defer src="face/pose-detector.js?v=86d0b28cf3f7"></script>
+  <script defer src="camera-session.js?v=86d0b28cf3f7"></script>
+  <script defer src="backgrounds.js?v=86d0b28cf3f7"></script>
+  <script defer src="presentation.js?v=86d0b28cf3f7"></script>
+  <script defer src="studio.js?v=86d0b28cf3f7"></script>
 </head>
 <body>
   <svg aria-hidden="true" class="icon-bank" xmlns="http://www.w3.org/2000/svg">
@@ -75,6 +76,7 @@
   <main class="desk">
     <section id="preview" class="preview" aria-label="角色预览">
       <div class="stage">
+        <img id="scene-backdrop" alt="" aria-hidden="true" hidden>
         <div class="paper-orbit" aria-hidden="true"></div>
         <div class="frame-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <canvas id="portrait" aria-label="交互式角色模型">请使用支持 Canvas 的浏览器查看角色。</canvas>
@@ -168,6 +170,13 @@
         <details id="scene-settings">
           <summary>画面设置</summary>
           <fieldset id="scene-controls" disabled>
+            <span>背景图库 · 6 款</span>
+            <div id="scene-backgrounds" role="group" aria-label="背景图库"></div>
+            <div class="scene-row">
+              <label for="scene-fit">图片显示</label>
+              <select id="scene-fit" disabled><option value="cover">填满画面</option><option value="contain">完整显示</option></select>
+              <span id="scene-background-status" role="status">默认背景</span>
+            </div>
             <div class="scene-row">
               <label for="scene-color">背景颜色</label><input id="scene-color" type="color" value="#f1efdf">
               <button id="scene-background-reset" type="button">恢复默认背景</button>
@@ -212,14 +221,14 @@
         <details class="support-study" id="support-study">
           <summary>球形关节人偶参考</summary>
           <figure>
-            <div class="study-crop"><img loading="lazy" src="artwork/support-contact-study.png?v=b6bd54927467" width="1774" height="887" alt="正面人偶的髋球、膝球、踝球和双脚着地位置"></div>
+            <div class="study-crop"><img loading="lazy" src="artwork/support-contact-study.png?v=86d0b28cf3f7" width="1774" height="887" alt="正面人偶的髋球、膝球、踝球和双脚着地位置"></div>
             <figcaption id="study-caption">从左到右依次为左腿承重、右脚点地、右腿承重、左脚点地。</figcaption>
           </figure>
           <button id="show-alignment" type="button" aria-haspopup="dialog">查看肩、髋与腿轴标线对照</button>
         </details>
         <dialog id="alignment-dialog" aria-label="人偶与两侧承重的骨架标线对照">
           <form method="dialog"><button type="submit">关闭对照</button></form>
-          <img loading="lazy" src="artwork/stance-alignment.png?v=b6bd54927467" alt="参考人偶与两侧承重的角色实帧，对比肩线、骨盆倾角和髋膝踝连线">
+          <img loading="lazy" src="artwork/stance-alignment.png?v=86d0b28cf3f7" alt="参考人偶与两侧承重的角色实帧，对比肩线、骨盆倾角和髋膝踝连线">
         </dialog>
       </section>
       <section id="panel-actions" class="tool-pane" role="tabpanel" aria-labelledby="tab-actions" hidden>

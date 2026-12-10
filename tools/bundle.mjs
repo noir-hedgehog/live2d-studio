@@ -56,6 +56,15 @@ const scripts = [];
 for (const match of html.matchAll(/<script defer src="([^"]+)"><\/script>/g)) {
   const file = match[1];
   let code = await readText(file);
+  if (file === 'backgrounds.js') {
+    const scope={window:{}};
+    runInNewContext(code,scope);
+    const backgrounds=scope.window.PortraitBackgrounds;
+    for(const item of backgrounds)for(const key of ['src','thumb']) {
+      item[key]='data:image/webp;base64,'+(await readFile(new URL(item[key],root))).toString('base64');
+    }
+    code='window.PortraitBackgrounds='+JSON.stringify(backgrounds)+';';
+  }
   if (file === 'face/head-keys.js') {
     const scope={window:{}};
     runInNewContext(code,scope);
