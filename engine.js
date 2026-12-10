@@ -451,6 +451,7 @@
       this.onFrame = options.onFrame;
       this.zoom = this.displayZoom = 1;
       this.cameraViews = rig.views || {full:{cx:model.width/2, cy:model.height/2, width:model.width+18, height:model.height}};
+      this.position = {x:0,y:0};
       this.viewName = 'full';
       this.camera = {...this.cameraViews.full};
       this.cameraMoving = false;
@@ -528,9 +529,14 @@
     layout() {
       const {canvas,camera} = this;
       const scale = Math.min(canvas.width/camera.width,canvas.height/camera.height)*this.displayZoom;
-      const x = canvas.width/2-camera.cx*scale;
-      const y = canvas.height/2-camera.cy*scale;
+      const x = canvas.width*(.5+(this.position?.x||0))-camera.cx*scale;
+      const y = canvas.height*(.5+(this.position?.y||0))-camera.cy*scale;
       this.view={width:canvas.width,height:canvas.height,scale,x,y};
+    }
+    setPosition(x,y) {
+      if(!Number.isFinite(x)||!Number.isFinite(y))throw new TypeError('Position must be finite');
+      this.position={x:clamp(x,-.7,.7),y:clamp(y,-.7,.7)};
+      this.layout();this.render();this.schedule();
     }
     cameraGoal() {
       const goal=this.cameraViews[this.viewName];

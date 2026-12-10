@@ -21,10 +21,9 @@
   let microphone, apiBinding;
   if (upperWindow) {
     document.documentElement.classList.add("upper-window");
-    document.title = "白裙少女 · 半身预览";
+    document.title = "Live2D 预览";
     preview.append(cameraPanel);
     byId("return-studio").hidden = false;
-    preview.querySelector(".stage-label").lastChild.textContent = "半身预览";
   }
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const defaultStrength = 65;
@@ -600,6 +599,7 @@
         if(saved!==null&&Number.isFinite(Number(saved))&&Number(saved)>=0&&Number(saved)<=1)engine.setIdleAmplitude(Number(saved));
       } catch {}
       window.PortraitSupportView.attach(engine);
+      window.PortraitPresentation.attach(engine);
       camera = new window.PortraitCameraSession(byId("camera-input"), engine, {
         onState: reflectCamera,
         onDevices: listCameras,

@@ -424,3 +424,20 @@ html:not(.upper-window) #camera-groups small { grid-column:2; }
 #idle-amplitude { flex:1; min-width:80px; accent-color:#627855; }
 #idle-amplitude-value { min-width:34px; text-align:right; font-variant-numeric:tabular-nums; }
 #idle-amplitude-hint { width:100%; color:#637259; font-size:11px; }
+
+.stage.custom-background { background:var(--scene-color); }
+.stage.custom-background .paper-orbit, .stage.custom-background .frame-marks { display:none; }
+#scene-settings { grid-column:1/-1; grid-row:10; font-size:12px; color:#46543f; border-top:1px solid #d9decf; padding-top:8px; }
+#scene-settings summary { cursor:pointer; width:fit-content; }
+#scene-controls { border:0; padding:8px 0 0; margin:0; display:grid; gap:8px; min-width:0; }
+.scene-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.scene-row button { border:1px solid #cdd4c4; border-radius:5px; background:var(--surface); padding:5px 8px; color:inherit; font:inherit; }
+#scene-move[aria-pressed="true"] { background:#e4ecd9; border-color:#879a7a; }
+#scene-color { width:40px; height:28px; padding:2px; border:1px solid #cdd4c4; background:var(--surface); border-radius:4px; }
+.scene-axis { display:flex; align-items:center; gap:8px; }
+.scene-axis input { flex:1; min-width:50px; accent-color:#627855; }
+.scene-axis output { width:40px; text-align:right; font-variant-numeric:tabular-nums; }
+.stage.moving-character #portrait { cursor:grab; touch-action:none; }
+.stage.moving-character.dragging-character #portrait { cursor:grabbing; }
+.stage.moving-character #support-overlay { pointer-events:none; }
+.upper-window .camera-panel { max-height:65dvh; overflow-y:auto; }

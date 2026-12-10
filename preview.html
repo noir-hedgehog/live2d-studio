@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f8f7f4">
-  <title>白裙少女 · 绘动模型工作台</title>
+  <title>Live2D 工作台</title>
   <script>if(new URLSearchParams(location.search).get("window")==="upper")document.documentElement.classList.add("upper-window");</script>
   <style>
 :root {
@@ -434,6 +434,23 @@ html:not(.upper-window) #camera-groups small { grid-column:2; }
 #idle-amplitude-value { min-width:34px; text-align:right; font-variant-numeric:tabular-nums; }
 #idle-amplitude-hint { width:100%; color:#637259; font-size:11px; }
 
+.stage.custom-background { background:var(--scene-color); }
+.stage.custom-background .paper-orbit, .stage.custom-background .frame-marks { display:none; }
+#scene-settings { grid-column:1/-1; grid-row:10; font-size:12px; color:#46543f; border-top:1px solid #d9decf; padding-top:8px; }
+#scene-settings summary { cursor:pointer; width:fit-content; }
+#scene-controls { border:0; padding:8px 0 0; margin:0; display:grid; gap:8px; min-width:0; }
+.scene-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.scene-row button { border:1px solid #cdd4c4; border-radius:5px; background:var(--surface); padding:5px 8px; color:inherit; font:inherit; }
+#scene-move[aria-pressed="true"] { background:#e4ecd9; border-color:#879a7a; }
+#scene-color { width:40px; height:28px; padding:2px; border:1px solid #cdd4c4; background:var(--surface); border-radius:4px; }
+.scene-axis { display:flex; align-items:center; gap:8px; }
+.scene-axis input { flex:1; min-width:50px; accent-color:#627855; }
+.scene-axis output { width:40px; text-align:right; font-variant-numeric:tabular-nums; }
+.stage.moving-character #portrait { cursor:grab; touch-action:none; }
+.stage.moving-character.dragging-character #portrait { cursor:grabbing; }
+.stage.moving-character #support-overlay { pointer-events:none; }
+.upper-window .camera-panel { max-height:65dvh; overflow-y:auto; }
+
 </style>
 </head>
 <body>
@@ -478,16 +495,12 @@ html:not(.upper-window) #camera-groups small { grid-column:2; }
   </header>
 
   <main class="desk">
-    <section id="preview" class="preview" aria-labelledby="model-title">
+    <section id="preview" class="preview" aria-label="角色预览">
       <div class="stage">
         <div class="paper-orbit" aria-hidden="true"></div>
         <div class="frame-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-        <canvas id="portrait" aria-label="白裙少女的交互式角色模型">请使用支持 Canvas 的浏览器查看角色。</canvas>
+        <canvas id="portrait" aria-label="交互式角色模型">请使用支持 Canvas 的浏览器查看角色。</canvas>
         <canvas id="support-overlay" hidden aria-hidden="true"></canvas>
-        <div class="stage-heading">
-          <div class="stage-label"><span aria-hidden="true"></span>角色预览</div>
-          <h1 id="model-title">白裙少女</h1>
-        </div>
         <button id="fullscreen" class="icon-button fullscreen" type="button" aria-label="全屏预览" title="全屏预览">
           <svg class="icon" aria-hidden="true"><use href="#i-full"/></svg>
         </button>
@@ -574,6 +587,22 @@ html:not(.upper-window) #camera-groups small { grid-column:2; }
           <meter id="microphone-level" min="0" max="1" value="0" aria-label="麦克风音量"></meter>
         </div>
         <p id="microphone-status" role="status">麦克风已关闭。</p>
+        <details id="scene-settings">
+          <summary>画面设置</summary>
+          <fieldset id="scene-controls" disabled>
+            <div class="scene-row">
+              <label for="scene-color">背景颜色</label><input id="scene-color" type="color" value="#f1efdf">
+              <button id="scene-background-reset" type="button">恢复默认背景</button>
+            </div>
+            <div class="scene-row">
+              <button id="scene-move" type="button" aria-pressed="false">移动人物</button>
+              <button id="scene-center" type="button">人物居中</button>
+              <span>开启后拖动画面</span>
+            </div>
+            <label class="scene-axis" for="scene-x">水平<input id="scene-x" type="range" min="-70" max="70" step="1" value="0"><output id="scene-x-value" for="scene-x">0%</output></label>
+            <label class="scene-axis" for="scene-y">垂直<input id="scene-y" type="range" min="-70" max="70" step="1" value="0"><output id="scene-y-value" for="scene-y">0%</output></label>
+          </fieldset>
+        </details>
       </section>
       <div class="mode-tabs" role="tablist" aria-label="控制方式">
         <button id="tab-postures" type="button" role="tab" aria-selected="true" aria-controls="panel-postures">姿势</button>
@@ -5637,6 +5666,7 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
       this.onFrame = options.onFrame;
       this.zoom = this.displayZoom = 1;
       this.cameraViews = rig.views || {full:{cx:model.width/2, cy:model.height/2, width:model.width+18, height:model.height}};
+      this.position = {x:0,y:0};
       this.viewName = 'full';
       this.camera = {...this.cameraViews.full};
       this.cameraMoving = false;
@@ -5714,9 +5744,14 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
     layout() {
       const {canvas,camera} = this;
       const scale = Math.min(canvas.width/camera.width,canvas.height/camera.height)*this.displayZoom;
-      const x = canvas.width/2-camera.cx*scale;
-      const y = canvas.height/2-camera.cy*scale;
+      const x = canvas.width*(.5+(this.position?.x||0))-camera.cx*scale;
+      const y = canvas.height*(.5+(this.position?.y||0))-camera.cy*scale;
       this.view={width:canvas.width,height:canvas.height,scale,x,y};
+    }
+    setPosition(x,y) {
+      if(!Number.isFinite(x)||!Number.isFinite(y))throw new TypeError('Position must be finite');
+      this.position={x:clamp(x,-.7,.7),y:clamp(y,-.7,.7)};
+      this.layout();this.render();this.schedule();
     }
     cameraGoal() {
       const goal=this.cameraViews[this.viewName];
@@ -6895,6 +6930,79 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
 </script>
 <script>
 (() => {
+  'use strict';
+  function attach(engine) {
+    const byId=id=>document.getElementById(id),canvas=engine.canvas,stage=canvas.closest('.stage');
+    const color=byId('scene-color'),move=byId('scene-move'),axes=['x','y'];
+    const storage='live2d.presentation';
+    let background=null,moving=false,drag=null;
+    const options={signal:engine.events.signal};
+    const persist=()=>{try{localStorage.setItem(storage,JSON.stringify({background,position:engine.position}));}catch{}};
+    function setBackground(value) {
+      background=/^#[0-9a-f]{6}$/i.test(value)?value:null;
+      stage.classList.toggle('custom-background',!!background);
+      stage.style.setProperty('--scene-color',background||'#f1efdf');
+      color.value=background||'#f1efdf';
+    }
+    function reflect() {
+      for(const axis of axes) {
+        const value=Math.round(engine.position[axis]*100);
+        byId('scene-'+axis).value=value;
+        byId('scene-'+axis+'-value').value=(value>0?'+':'')+value+'%';
+      }
+    }
+    function position(x,y) {engine.setPosition(x,y);reflect();persist();}
+    try {
+      const saved=JSON.parse(localStorage.getItem(storage)||'null');
+      if(saved) {
+        setBackground(saved.background);
+        if(Number.isFinite(saved.position?.x)&&Number.isFinite(saved.position?.y))engine.setPosition(saved.position.x,saved.position.y);
+      }
+    } catch {}
+    reflect();byId('scene-controls').disabled=false;
+    color.addEventListener('input',()=>{setBackground(color.value);persist();},options);
+    byId('scene-background-reset').addEventListener('click',()=>{setBackground(null);persist();},options);
+    function finish() {
+      const id=drag?.id;drag=null;stage.classList.remove('dragging-character');
+      if(id!==undefined&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+    }
+    move.addEventListener('click',()=>{
+      finish();moving=!moving;move.setAttribute('aria-pressed',String(moving));stage.classList.toggle('moving-character',moving);
+      engine.press=null;engine.motion.look.active=false;
+      if(moving&&byId('handle-toggle').getAttribute('aria-pressed')==='true')byId('handle-toggle').click();
+    },options);
+    byId('scene-center').addEventListener('click',()=>position(0,0),options);
+    for(const axis of axes)byId('scene-'+axis).addEventListener('input',event=>{
+      const next={...engine.position,[axis]:Number(event.target.value)/100};position(next.x,next.y);
+    },options);
+    const capture={...options,capture:true};
+    canvas.addEventListener('pointerdown',event=>{
+      if(!moving)return;
+      event.stopImmediatePropagation();event.preventDefault();
+      if(!event.isPrimary||event.button!==0)return;
+      const rect=canvas.getBoundingClientRect();
+      drag={id:event.pointerId,x:event.clientX,y:event.clientY,position:{...engine.position},width:rect.width,height:rect.height};
+      canvas.setPointerCapture(event.pointerId);stage.classList.add('dragging-character');
+    },capture);
+    canvas.addEventListener('pointermove',event=>{
+      if(!moving)return;
+      event.stopImmediatePropagation();event.preventDefault();
+      if(!drag||event.pointerId!==drag.id)return;
+      position(drag.position.x+(event.clientX-drag.x)/Math.max(1,drag.width),drag.position.y+(event.clientY-drag.y)/Math.max(1,drag.height));
+    },capture);
+    for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,event=>{
+      if(!moving)return;event.stopImmediatePropagation();
+      if(event.pointerId===drag?.id)finish();
+    },capture);
+    canvas.addEventListener('click',event=>{if(moving){event.stopImmediatePropagation();event.preventDefault();}},capture);
+    window.addEventListener('blur',finish,options);
+  }
+  window.PortraitPresentation={attach};
+})();
+
+</script>
+<script>
+(() => {
   "use strict";
 
   const byId = (id) => document.getElementById(id);
@@ -6917,10 +7025,9 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
   let microphone, apiBinding;
   if (upperWindow) {
     document.documentElement.classList.add("upper-window");
-    document.title = "白裙少女 · 半身预览";
+    document.title = "Live2D 预览";
     preview.append(cameraPanel);
     byId("return-studio").hidden = false;
-    preview.querySelector(".stage-label").lastChild.textContent = "半身预览";
   }
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const defaultStrength = 65;
@@ -7496,6 +7603,7 @@ window.PORTRAIT_HEAD_KEY_URLS={"model/head-keys/head-left.png":"data:image/png;b
         if(saved!==null&&Number.isFinite(Number(saved))&&Number(saved)>=0&&Number(saved)<=1)engine.setIdleAmplitude(Number(saved));
       } catch {}
       window.PortraitSupportView.attach(engine);
+      window.PortraitPresentation.attach(engine);
       camera = new window.PortraitCameraSession(byId("camera-input"), engine, {
         onState: reflectCamera,
         onDevices: listCameras,
