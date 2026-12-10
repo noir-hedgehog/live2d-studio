@@ -1,0 +1,41 @@
+{
+  "tool": "Built-in image_gen",
+  "format": "9:16 portrait original compositions",
+  "scenes": [
+    {
+      "id": "portrait-seaside",
+      "name": "海风窗边",
+      "color": "#e6ebe8",
+      "orientation": "portrait",
+      "prompt": "Create ONE finished original VTuber background illustration in TALL PORTRAIT 9:16 format, approximately 1080 pixels wide by 1920 tall. The canvas MUST be vertical, not a landscape crop, not a collage. Elegant hand-painted anime environment art, refined delicate linework, soft detailed painterly lighting matching a polished cozy VTuber room/scenery collection. Empty environment only: NO people, characters, silhouettes, lettering, logos, watermarks or UI. Designed specifically behind a separately overlaid half-body black-haired girl in a white dress: keep the center vertical 45 percent calm and relatively uncluttered at face and torso height; richly designed details frame the left/right edges and top corners. Eye-level view with believable depth, vertical architectural or natural framing, useful foreground floor at bottom, no foreground furniture blocking the middle. Full bleed, no borders. A tall airy seaside alcove with a very tall ivory arched window, sheer cream curtains pulled to the narrow edges, blue sky and turquoise ocean beyond. A few pale hydrangeas and trailing greenery frame the bottom left and upper right, a sliver of a wicker chair at the far edge, light oak floor catches diagonal morning sunshine. The quiet central window/wall area has low contrast behind the avatar. Cream, pale aqua, powder blue, warm honey accents. Sophisticated serene summer morning."
+    },
+    {
+      "id": "portrait-blue",
+      "name": "云蓝小屋",
+      "color": "#e6e5f0",
+      "orientation": "portrait",
+      "prompt": "Create ONE finished original VTuber background illustration in TALL PORTRAIT 9:16 format, approximately 1080 pixels wide by 1920 tall. The canvas MUST be vertical, not a landscape crop, not a collage. Elegant hand-painted anime environment art, refined delicate linework, soft detailed painterly lighting matching a polished cozy VTuber room/scenery collection. Empty environment only: NO people, characters, silhouettes, lettering, logos, watermarks or UI. Designed specifically behind a separately overlaid half-body black-haired girl in a white dress: keep the center vertical 45 percent calm and relatively uncluttered at face and torso height; richly designed details frame the left/right edges and top corners. Eye-level view with believable depth, vertical architectural or natural framing, useful foreground floor at bottom, no foreground furniture blocking the middle. Full bleed, no borders. A dreamy pastel-blue bedroom alcove with a high rounded window, layered soft clouds outside and subtle distant castle architecture. Ivory lace curtains, very delicate hanging crescent and star ornaments near the top corners. A narrow white bookshelf with pale books and a ceramic rabbit at left edge, a glimpse of blue bed canopy and pillows at right edge, lilac hydrangeas at bottom edge, plush white rug. Central luminous open area unobstructed. Soft daylight, powder blue, lavender grey and pearl white, gentle anime interior illustration."
+    },
+    {
+      "id": "portrait-study",
+      "name": "黄昏书房",
+      "color": "#533e3f",
+      "orientation": "portrait",
+      "prompt": "Create ONE finished original VTuber background illustration in TALL PORTRAIT 9:16 format, approximately 1080 pixels wide by 1920 tall. The canvas MUST be vertical, not a landscape crop, not a collage. Elegant hand-painted anime environment art, refined delicate linework, soft detailed painterly lighting matching a polished cozy VTuber room/scenery collection. Empty environment only: NO people, characters, silhouettes, lettering, logos, watermarks or UI. Designed specifically behind a separately overlaid half-body black-haired girl in a white dress: keep the center vertical 45 percent calm and relatively uncluttered at face and torso height; richly designed details frame the left/right edges and top corners. Eye-level view with believable depth, vertical architectural or natural framing, useful foreground floor at bottom, no foreground furniture blocking the middle. Full bleed, no borders. An inviting tall book-lined reading alcove at twilight. Walnut shelves with books and a trailing green plant narrowly frame the left edge, a warm ribbed-glass floor lamp and edge of a muted rose armchair frame the right. Tall rear window shows a soft amber-to-lavender sunset city skyline. Delicate amber fairy lights across top corners. The middle rear wall below window is warmly shaded, spacious and uncluttered, polished oak floor below. Dusty rose, warm walnut, amber and plum, cozy intimate mood."
+    },
+    {
+      "id": "portrait-forest",
+      "name": "萤光秘境",
+      "color": "#182b48",
+      "orientation": "portrait",
+      "prompt": "Create ONE finished original VTuber background illustration in TALL PORTRAIT 9:16 format, approximately 1080 pixels wide by 1920 tall. The canvas MUST be vertical, not a landscape crop, not a collage. Elegant hand-painted anime environment art, refined delicate linework, soft detailed painterly lighting matching a polished cozy VTuber room/scenery collection. Empty environment only: NO people, characters, silhouettes, lettering, logos, watermarks or UI. Designed specifically behind a separately overlaid half-body black-haired girl in a white dress: keep the center vertical 45 percent calm and relatively uncluttered at face and torso height; richly designed details frame the left/right edges and top corners. Eye-level view with believable depth, vertical architectural or natural framing, useful foreground floor at bottom, no foreground furniture blocking the middle. Full bleed, no borders. A magical moonlit forest glade in a tall composition. Two ancient trees curve up the left and right edges into an overhead arch with hanging violet blossoms. A small crescent moon and stars peek through the canopy at top. A narrow luminous stream runs at the far right edge and into distant hazy woodland, glowing mushrooms and small white flowers at lower corners, a few tiny turquoise fireflies. Central clearing stays open and softly lit with low contrast, misty depth. Indigo, blue-teal, lavender with restrained cyan glow. Enchanting peaceful mood."
+    },
+    {
+      "id": "portrait-sakura",
+      "name": "花影庭阶",
+      "color": "#eee3d9",
+      "orientation": "portrait",
+      "prompt": "Create ONE finished original VTuber background illustration in TALL PORTRAIT 9:16 format, approximately 1080 pixels wide by 1920 tall. The canvas MUST be vertical, not a landscape crop, not a collage. Elegant hand-painted anime environment art, refined delicate linework, soft detailed painterly lighting matching a polished cozy VTuber room/scenery collection. Empty environment only: NO people, characters, silhouettes, lettering, logos, watermarks or UI. Designed specifically behind a separately overlaid half-body black-haired girl in a white dress: keep the center vertical 45 percent calm and relatively uncluttered at face and torso height; richly designed details frame the left/right edges and top corners. Eye-level view with believable depth, vertical architectural or natural framing, useful foreground floor at bottom, no foreground furniture blocking the middle. Full bleed, no borders. A tranquil spring Japanese courtyard seen along a narrow tall stone path. Pink cherry blossom branches form a graceful arch above the frame. Weathered bamboo fence and mossed stone lantern at left edge, delicate flowering shrubs and a shallow stream at right edge, a small elegant wooden garden gate and pavilion far in the distance. Soft petal shadows on pale stepping stones at bottom. Plenty of quiet open central path and pale sky behind the avatar, blossoms concentrated on edges. Warm morning light, blush pink, sage green, cream stone and natural wood. Airy and delicate."
+    }
+  ]
+}

@@ -39,11 +39,25 @@
       };
       image.src=preset.src;
     }
+    byId('scene-gallery-title').textContent='背景图库 · '+presets.length+' 款';
+    const orientation=preset=>preset.orientation||'landscape';
+    for(const filter of byId('scene-orientation').querySelectorAll('button')) {
+      const group=filter.dataset.orientation,label={all:'全部',portrait:'竖版',landscape:'横版'}[group];
+      filter.textContent=label+' '+presets.filter(p=>group==='all'||orientation(p)===group).length;
+      filter.addEventListener('click',()=>{
+        for(const button of gallery.querySelectorAll('button'))button.hidden=group!=='all'&&button.dataset.orientation!==group;
+        for(const button of byId('scene-orientation').querySelectorAll('button'))button.setAttribute('aria-pressed',String(button===filter));
+      },options);
+    }
     for(const preset of presets) {
       const button=document.createElement('button'),thumb=document.createElement('img'),label=document.createElement('span');
-      button.type='button';button.dataset.background=preset.id;button.setAttribute('aria-pressed','false');
-      thumb.src=preset.thumb;thumb.alt='';thumb.loading='lazy';thumb.width=360;thumb.height=203;
-      label.textContent=preset.name;button.append(thumb,label);gallery.append(button);
+      button.type='button';button.dataset.background=preset.id;button.dataset.orientation=orientation(preset);button.setAttribute('aria-pressed','false');
+      thumb.src=preset.thumb;thumb.alt='';thumb.loading='lazy';thumb.width=preset.width||360;thumb.height=preset.height||203;
+      label.textContent=preset.name;button.append(thumb,label);
+      if(orientation(preset)==='portrait') {
+        const badge=document.createElement('small');badge.textContent='竖版 9:16';button.append(badge);
+      }
+      gallery.append(button);
       button.addEventListener('click',()=>setBackdrop(preset.id),options);
     }
     fitControl.addEventListener('change',()=>{fit=fitControl.value==='contain'?'contain':'cover';reflectBackground();persist();},options);
